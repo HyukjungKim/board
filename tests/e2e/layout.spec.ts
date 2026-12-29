@@ -1,5 +1,5 @@
-import { expect, test, type Page } from '@playwright/test';
-import { bothPress, sitDown, solveFinalDoor, toFinalDoor, walkSection } from './bot';
+import { expect, type Page } from '@playwright/test';
+import { bothPress, sitDown, solveFinalDoor, toFinalDoor, walkSection, test } from './bot';
 import { drainTanks, toSluiceGate } from './flood-bot';
 
 const DEVICES = {

@@ -1,5 +1,5 @@
-import { expect, test, type Page } from '@playwright/test';
-import { bothPress, openGears, openLamps, sitDown, solveFinalDoor, toFinalDoor, walkSection, type Look } from './bot';
+import { expect, type Page } from '@playwright/test';
+import { bothPress, openGears, openLamps, sitDown, solveFinalDoor, toFinalDoor, walkSection, test, type Look } from './bot';
 
 const watchErrors = (page: Page, errors: string[]) => {
   page.on('pageerror', (e) => errors.push(e.message));

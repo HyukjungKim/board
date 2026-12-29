@@ -1,4 +1,15 @@
-import { expect, type Browser, type Page } from '@playwright/test';
+import { expect, test as base, type Browser, type Page } from '@playwright/test';
+
+/** 검사가 끝나면 열어 둔 창을 모두 닫는다. 남겨 두면 뒤에서 3D를 계속 그려 다음 검사가 느려진다. */
+export const test = base.extend<{ tidy: void }>({
+  tidy: [
+    async ({ browser }, use) => {
+      await use();
+      await Promise.all(browser.contexts().map((c) => c.close()));
+    },
+    { auto: true },
+  ],
+});
 
 /**
  * 두 폰을 대신하는 로봇. 게임 코드를 쓰지 않고 각 화면에 보이는 것만 읽는다.

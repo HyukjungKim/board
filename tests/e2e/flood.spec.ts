@@ -1,5 +1,5 @@
-import { expect, test, type Page } from '@playwright/test';
-import { bothPress, sitDown, type Look } from './bot';
+import { expect, type Page } from '@playwright/test';
+import { bothPress, sitDown, test, type Look } from './bot';
 import { drainTanks, toSluiceGate } from './flood-bot';
 
 const watch = (page: Page, errors: string[]) => {
