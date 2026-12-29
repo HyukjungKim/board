@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { DIFFICULTIES, FINAL_DOOR, MAP, type Difficulty } from '../../src/shared/config';
-import { distances, generateMansion, openExits } from '../../src/game/map';
+import { DIRS, distances, generateMansion, neighbor, openExits } from '../../src/game/map';
 import { makeFinal, makeGears, makeLamps, solveGears, solveLamps } from '../../src/game/puzzles';
-import { makeRng } from '../../src/game/rng';
+import { int, makeRng } from '../../src/game/rng';
 import { bothReady, openDoor, solveFinal, started, walk } from './helpers';
 import { act } from '../../src/game/engine';
 
@@ -32,6 +32,33 @@ export const solvable = (level: Difficulty, part = 0, parts = 1) => describe(`${
       }
     }
     expect(shapes.size).toBeGreaterThan((last - first) * 0.999);
+  });
+
+  it.skipIf(config.guideSeesPosition)(`${last - first}판: 어떤 순서로 둘러보아도 운에 맡기지 않고 위치를 알아낸다`, () => {
+    for (let seed = first; seed < last; seed++) {
+      const rng = makeRng(seed);
+      const map = generateMansion(rng, config);
+      const open = openExits(map);
+      const traps = new Set(map.traps);
+      for (let s = 0; s < MAP.sections; s++) {
+        const cells = [...map.exits.keys()].slice(s * 18, s * 18 + 18);
+        const [entry, door] = [map.entries[s], map.doors[s]];
+        const visited = new Set([entry]);
+        for (;;) {
+          // 통로 모양과 가구가 지금까지 본 것과 모두 맞는 자리만 남긴다.
+          const shifts = cells
+            .filter((c) => c !== door)
+            .map((c) => c - entry)
+            .filter((shift) => [...visited].every((v) => map.exits[v] === map.exits[v + shift] && map.landmarks[v] === map.landmarks[v + shift]));
+          if (shifts.length === 1) break;
+          const next = [...visited]
+            .flatMap((v) => DIRS.filter((d) => open[v] & (1 << d)).map((d) => neighbor(v, d)))
+            .filter((c) => c !== door && !visited.has(c) && shifts.every((shift) => !traps.has(c + shift)));
+          expect(next.length, `씨앗 ${seed}, 구역 ${s + 1}`).toBeGreaterThan(0);
+          visited.add(next[int(rng, next.length)]);
+        }
+      }
+    }
   });
 
   it(`${last - first}판을 실수 없이 하면 잡히지 않고 끝난다`, () => {

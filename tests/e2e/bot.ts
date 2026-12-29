@@ -67,7 +67,8 @@ export async function walkSection(mover: Page, guide: Page, section: number, fli
     seen.set(at, await describeRoom(mover, flipped));
     if (untilFurniture && seen.get(at)!.landmark) return;
     const starts = marker !== null ? [marker] : [...Array(size).keys()].map((i) => section * size + i);
-    const guesses = starts.filter((s) => [...seen].every(([off, r]) => cells[s + off]?.exits === r.shape && cells[s + off].landmark === r.landmark));
+    // 문에 닿으면 바로 다음 장면이 되므로, 아직 걷고 있다면 지나온 방 가운데 문은 없다.
+    const guesses = starts.filter((s) => [...seen].every(([off, r]) => s + off !== doors[section] && cells[s + off]?.exits === r.shape && cells[s + off].landmark === r.landmark));
     expect(guesses.length).toBeGreaterThan(0);
     const found = guesses.length === 1;
     const goal = (off: number) => (found && !untilFurniture ? guesses[0] + off === doors[section] : !seen.has(off));
