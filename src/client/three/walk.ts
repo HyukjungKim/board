@@ -5,7 +5,7 @@ import { hero, landlord, type Figure } from './figures';
 import { clamp01, damp, dispose, ease, easeOutBack, halo, Kit } from './kit';
 import { addDust, backdrop } from './light';
 import { addProp, propBox } from './props';
-import { addRoom, addRubble, addTrap, CELL, floorGeometry, floorMaterial, THEMES } from './room';
+import { addBars, addRoom, addRubble, addTrap, CELL, floorGeometry, floorMaterial, THEMES } from './room';
 import type { Framing, Play, Stage } from './stage';
 
 export const STEP: [number, number][] = [
@@ -29,12 +29,25 @@ export function placeProp(id: number): { box: THREE.Box3; at: [number, number, n
   place(box.max);
   return { box, at, scale };
 }
+/** 막힌 곳까지 넣은 통로 모양. 쇠창살이 열려도 바뀌지 않는다. */
+const shape = (r: RoomCell) => [...r.exits, ...r.blocked, ...(r.barred ?? [])].sort().join();
 export const key = (x: number, y: number) => `${x},${y}`;
 
 export interface Node {
   cell: RoomCell;
   group: THREE.Group;
   born: number;
+}
+
+/** 찢어진 지도 한 조각. 세워 둔 모습이다. */
+export function addScrap(k: Kit): void {
+  const torn: [number, number][] = [[-0.36, -0.24], [-0.2, -0.2], [-0.08, -0.27], [0.1, -0.22], [0.24, -0.28], [0.37, -0.2], [0.33, -0.04], [0.38, 0.1], [0.32, 0.25], [0.14, 0.21], [0.02, 0.28], [-0.14, 0.22], [-0.3, 0.27], [-0.35, 0.1], [-0.31, -0.06]];
+  k.slab(torn, 0.02, '#f0dfb4', [0, 0, 0], { bevel: 0.004, finish: 'cloth' }).slab(torn.map(([x, y]) => [x * 1.07, y * 1.08] as [number, number]), 0.012, '#b98f55', [0, 0, -0.012], { bevel: 0.004, finish: 'cloth' });
+  // 잉크로 그린 방과 붉은 길
+  for (const [x, y] of [[-0.2, 0.08], [0.02, 0.08], [0.02, -0.1], [0.22, -0.1]]) {
+    for (const s of [-1, 1]) k.box([0.14, 0.012, 0.008], '#4a3040', [x, y + s * 0.065, 0.016], { r: 0 }).box([0.012, 0.14, 0.008], '#4a3040', [x + s * 0.065, y, 0.016], { r: 0 });
+  }
+  k.wire([[-0.2, 0.08, 0.02], [0.02, 0.08, 0.02], [0.02, -0.1, 0.02], [0.22, -0.1, 0.02]], 0.011, '#c23a32');
 }
 
 /** 이동 담당의 세계. 발을 들인 방만 어둠 속에서 조립되어 나타난다. */
@@ -55,6 +68,10 @@ export class WalkScene implements Play {
   protected ghost: Figure = landlord();
   protected light = new THREE.SpotLight('#ffcf8d', 90, 14, 0.62, 0.75, 1.5);
   protected glow = new THREE.PointLight('#ffb65c', 5, 5, 1.6);
+  /** 방 사이마다 내려온 쇠창살. 열리면 위로 올라가 사라진다. */
+  protected bars = new Map<string, { group: THREE.Group; lifting: boolean }>();
+  /** 주워 올린 지도 조각과, 주운 뒤 흐른 시간 */
+  protected scrap: { group: THREE.Group; age: number } | null = null;
   protected path: THREE.Vector3[] = [];
   protected walked = 1;
   /** 한 방을 지나는 데 걸리는 시간(초) */
@@ -106,6 +123,8 @@ export class WalkScene implements Play {
     if (move === null) {
       for (const n of this.nodes.values()) this.drop(n.group);
       this.nodes.clear();
+      for (const b of this.bars.values()) this.drop(b.group);
+      this.bars.clear();
       this.at = { x: 0, y: 0 };
       this.base.set(0, 0, 0);
       this.from.copy(this.base);
@@ -125,17 +144,46 @@ export class WalkScene implements Play {
       const x = this.at.x + cell.dx;
       const y = this.at.y + cell.dy;
       const old = this.nodes.get(key(x, y));
-      if (old && old.cell.sprung === cell.sprung) continue;
+      if (old && old.cell.sprung === cell.sprung) {
+        old.cell = cell;
+        continue;
+      }
       if (old) this.drop(old.group);
       const group = this.buildRoom(cell, x, y);
       this.scene.add(group);
       this.nodes.set(key(x, y), { cell, group, born: old || this.fresh ? -9 : this.time + 0.02 });
     }
     this.fresh = false;
+    this.placeBars(rooms);
     const here = rooms.find((r) => !r.dx && !r.dy)!;
     this.prop = here.landmark === null ? null : placeProp(here.landmark).box.translate(new THREE.Vector3(this.at.x * CELL, 0, this.at.y * CELL));
     this.close = close && this.prop !== null;
     this.placeArrows(here);
+  }
+
+  protected placeBars(rooms: RoomCell[]): void {
+    const shut = new Set<string>();
+    for (const r of rooms) {
+      for (const dir of r.barred ?? []) {
+        const x = this.at.x + r.dx;
+        const y = this.at.y + r.dy;
+        const at = `${key(x, y)},${dir}`;
+        shut.add(at);
+        if (this.bars.has(at)) continue;
+        const k = new Kit();
+        // 앞쪽 통로의 창살은 방 안을 가리지 않도록 낮게 세운다.
+        addBars(k, [0, 0, 0], dir % 2 === 1, dir === 2 ? 0.5 : dir === 0 ? 0.86 : 0.72, 1);
+        const group = k.build();
+        group.position.set(x * CELL + STEP[dir][0] * 0.76, 0, y * CELL + STEP[dir][1] * 0.8);
+        // 옆쪽 창살은 모로 서서 안 보이므로, 앞에서 보이게 비스듬히 세운다.
+        if (dir % 2) group.rotation.y = dir === 1 ? 0.72 : -0.72;
+        // 오른쪽 창살은 앞에 선 사람에게 가리지 않게 조금 안쪽으로 들인다.
+        if (dir === 1) group.position.add(new THREE.Vector3(-0.1, 0, -0.24));
+        this.scene.add(group);
+        this.bars.set(at, { group, lifting: false });
+      }
+    }
+    for (const [at, b] of this.bars) if (!shut.has(at)) b.lifting = true;
   }
 
   protected drop(group: THREE.Group): void {
@@ -151,7 +199,7 @@ export class WalkScene implements Play {
       [...this.nodes].every(([k, n]) => {
         const [x, y] = k.split(',').map(Number);
         const r = seen.get(key(x - this.at.x - dx, y - this.at.y - dy));
-        return r !== undefined && r.landmark === n.cell.landmark && r.exits.join() === n.cell.exits.join();
+        return r !== undefined && r.landmark === n.cell.landmark && shape(r) === shape(n.cell);
       });
     if (this.expected !== null && fits(...STEP[this.expected])) {
       const here = this.nodes.get(key(this.at.x, this.at.y))!;
@@ -164,12 +212,12 @@ export class WalkScene implements Play {
   protected stayed(rooms: RoomCell[]): boolean {
     const here = rooms.find((r) => !r.dx && !r.dy)!;
     const before = this.nodes.get(key(this.at.x, this.at.y))!.cell;
-    return here.exits.join() === before.exits.join() && here.landmark === before.landmark;
+    return shape(here) === shape(before) && here.landmark === before.landmark;
   }
 
   protected buildRoom(cell: RoomCell, x: number, y: number): THREE.Group {
     const k = new Kit();
-    const exits = [...cell.exits, ...cell.blocked].reduce((bits: number, d) => bits | (1 << d), 0);
+    const exits = [...cell.exits, ...cell.blocked, ...(cell.barred ?? [])].reduce((bits: number, d) => bits | (1 << d), 0);
     addRoom(k, THEMES[this.section], [0, 0, 0], { exits, heights: [0.98, 0.62, 0.13, 0.62], seed: (x + 40) * 97 + y * 13, decorate: true });
     // 가구는 다니는 길을 막지 않도록 구석에 놓는다.
     if (cell.landmark !== null) {
@@ -233,6 +281,18 @@ export class WalkScene implements Play {
 
   effect(kind: string): void {
     if (kind === 'caught') this.lunge = 1;
+    if (kind === 'scrap') this.liftScrap();
+  }
+
+  /** 주운 지도 조각이 머리 위로 떠올라 반짝이다 사라진다. */
+  private liftScrap(): void {
+    if (this.scrap) this.drop(this.scrap.group);
+    const k = new Kit();
+    addScrap(k);
+    const group = k.build();
+    group.add(halo('#ffe6a0', 1.7, 0.5));
+    this.scene.add(group);
+    this.scrap = { group, age: 0 };
   }
 
   framing(): Framing {
@@ -286,6 +346,24 @@ export class WalkScene implements Play {
     for (const { group, dir } of this.arrows) {
       const push = 0.63 + Math.sin(time * 3.4) * 0.05;
       group.position.set(STEP[dir][0] * push, 0.07, STEP[dir][1] * push);
+    }
+    for (const [at, b] of this.bars) {
+      if (!b.lifting) continue;
+      b.group.position.y += dt * (0.5 + b.group.position.y * 2.4);
+      if (b.group.position.y < 2.6) continue;
+      this.drop(b.group);
+      this.bars.delete(at);
+    }
+    if (this.scrap) {
+      const { group } = this.scrap;
+      const t = (this.scrap.age += dt) / 2.6;
+      group.position.set(root.position.x - 0.1, 1.05 + ease(clamp01(t * 2)) * 0.55 + Math.max(0, t - 0.75) * 5, root.position.z);
+      group.rotation.y = Math.sin(time * 2.4) * 0.5;
+      group.scale.setScalar(Math.max(0.001, clamp01(t * 6) * 0.8));
+      if (t > 1) {
+        this.drop(group);
+        this.scrap = null;
+      }
     }
     this.dust(time);
     this.stalk(time, dt, stage);

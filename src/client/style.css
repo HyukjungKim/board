@@ -429,3 +429,41 @@ html:not(.flat) .dpad .valve-button { padding: 0; margin-top: -8px; }
 .handles button { min-height: 110px; padding: 6px; } .handles .slot { height: 118px; pointer-events: none; }
 html:not(.flat) .handles button, html:not(.flat) .handles button:active:not(:disabled) { background: none; border: 0; margin: 0; padding: 0; transform: none; }
 .handles .mark { width: 72px; margin: auto; }
+
+/* 쇠창살의 자물쇠와 열쇠 꾸러미 */
+.key { display: block; width: 100%; height: auto; overflow: visible; }
+.key .under { fill: #3c220c; transform: translate(0, 2px); }
+.key .metal { fill: #e6b458; stroke: #6d4413; stroke-width: 1.1; }
+.key .edge { stroke: #fff3c8; stroke-width: 1.5; stroke-linecap: round; fill: none; }
+.key .jewel { fill: #c5304a; stroke: #5d1022; stroke-width: 1.2; }
+.key .shine { stroke: #ffd9df; stroke-width: 1.4; fill: none; stroke-linecap: round; }
+.key.engraved .metal { fill: #3a2312; stroke: #22130a; stroke-width: .8; filter: drop-shadow(0 1.2px 0 #ffe9ad); }
+.key.engraved .jewel { fill: #3a2312; stroke: #ffe9ad66; }
+.key.engraved .shine { stroke: #a87a3a; }
+.plate { width: min(270px, 76%); padding: 16px 30px; border-radius: 16px; border: 2px solid #7a4d17; background: radial-gradient(circle 4px at 14px 14px, #6b4312 60%, #0000), radial-gradient(circle 4px at calc(100% - 14px) 14px, #6b4312 60%, #0000), radial-gradient(circle 4px at 14px calc(100% - 14px), #6b4312 60%, #0000), radial-gradient(circle 4px at calc(100% - 14px) calc(100% - 14px), #6b4312 60%, #0000), linear-gradient(165deg, #f3d186, #c8923c 45%, #e2b75f 70%, #a8742b); box-shadow: inset 0 1px 0 #fff2c4, inset 0 -3px 6px #7a4d1788, 0 6px 16px #0009; }
+.desk { width: 100%; display: flex; align-items: center; justify-content: center; gap: 12px; padding: 0 12px; }
+.desk .caption { flex: 1; }
+.ring-toggle { flex: none; width: 92px; min-height: 64px; line-height: 1.3; padding: 8px 14px; word-break: keep-all; }
+.chart { position: relative; }
+.keyring { display: none; position: absolute; inset: auto 6px 0; z-index: 3; padding: 14px; border-radius: 22px; background: linear-gradient(#2c2450fa, #1b1537fc); border: 1.5px solid #9a6d34; box-shadow: 0 -10px 34px #000a; }
+.keyring.open { display: grid; gap: 12px; }
+.keys { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.keys button, .keys button:active:not(:disabled) { padding: 9px 12px; min-height: 0; background: radial-gradient(#4d4478, #2f2856); border: 1.5px solid #5d528a; border-radius: 13px; box-shadow: inset 0 2px 6px #0006; }
+.keys button[aria-pressed="true"] { border-color: #ffe08a; background: radial-gradient(#8a6a3c, #4f3a26); box-shadow: 0 0 0 2px #ffe08a, 0 0 18px #ffc65e66; }
+.keyring-foot { display: grid; grid-template-columns: 88px 1fr; gap: 8px; }
+.passage.barred { fill: #7f7ba0 !important; stroke: #2b2440; stroke-width: 3; stroke-dasharray: 4 4; }
+.plan .tile.torn { fill: #2a1a24; stroke: none; }
+.plan .bars path { stroke: #d9d5f0; stroke-width: 3; fill: none; stroke-linecap: round; paint-order: stroke; }
+.plan .bars.open { opacity: .3; }
+.plan .scrap-mark { overflow: visible; pointer-events: none; }
+.plan .scrap-mark path { fill: #ffeab0; stroke: #7a4d17; stroke-width: 2.4; }
+.plan .scrap-mark .ink { fill: none; stroke: #b0302a; stroke-width: 3; }
+@media (max-height: 700px) { .keys button, .keys button:active:not(:disabled) { padding: 5px 12px; } }
+.dpad button[data-barred="true"] { opacity: 1; background: repeating-linear-gradient(90deg, #8a87a8 0 5px, #2b2544 5px 17px); } .dpad button[data-barred="true"] .art { opacity: .35; }
+/* 설명이 많은 난이도에서는 인물을 줄여 버튼까지 한 화면에 넣는다. */
+@media (max-width: 699.98px), (max-height: 559.98px) {
+  .briefing.long { gap: 7px; font-size: 15px; }
+  .briefing.long .slot.tall { height: 21dvh; }
+  .briefing.long ul { gap: 5px; padding-block: 12px; }
+  .briefing.long:has(li:nth-child(7)) .slot.tall { height: 14dvh; }
+}

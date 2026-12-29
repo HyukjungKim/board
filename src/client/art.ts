@@ -1,3 +1,4 @@
+import { keyParts } from '../shared/keys';
 import type { Dir, Pulse } from '../shared/protocol';
 
 /** 이 게임을 위해 새로 그린 SVG. 48x48 칸 기준. */
@@ -52,6 +53,23 @@ export const lampArt = (square: boolean) =>
 
 export const pulses = (pattern: Pulse[]) =>
   `<span class="pulses">${pattern.map((p) => `<i class="${p === 'L' ? 'long' : 'short'}"></i>`).join('')}</span>`;
+
+/** 열쇠. 손잡이, 보석, 목의 고리, 이빨 모양이 저마다 다르다. engraved면 자물쇠 판에 새긴 모습이다. */
+export function key(id: number, engraved = false): string {
+  const { bow, gem, collars, teeth } = keyParts(id);
+  const bows = {
+    ring: 'M25 9a17 17 0 1 0 .1 0zM25 17a9 9 0 1 1-.1 0z',
+    heart: 'M42 26C34 40 26 42 20 39 9 34 5 22 9 14c4-7 13-6 17 0 5-5 12-4 15 2 2 4 2 7 1 10zM33 26c2-5 0-9-3-8-2 0-4 3-4 6-2-4-5-7-8-5-4 3-1 11 4 14 4 2 8-1 11-7z',
+    clover: '',
+    diamond: 'M25 5 45 26 25 47 5 26zM25 16 15 26l10 10 10-10z',
+  };
+  const collar = Array.from({ length: collars }, (_, i) => `<rect x="${51 + i * 8}" y="18.500" width="4.500" height="15" rx="2"/>`).join('');
+  const bits = teeth.map((n, i) => `<rect x="${92 + i * 10}" y="27" width="7" height="${3 + n * 5}" rx="1"/>`).join('');
+  const petals = [[25, 14], [14, 32], [36, 32]].map(([x, y]) => `<path fill-rule="evenodd" d="M${x} ${y - 11}a11 11 0 1 0 .1 0zM${x} ${y - 4}a4 4 0 1 1-.1 0z"/>`).join('');
+  const body = `${bow === 'clover' ? petals : `<path fill-rule="evenodd" d="${bows[bow]}"/>`}<rect x="40" y="22.500" width="83" height="7" rx="3"/>${collar}${bits}<circle cx="123" cy="26" r="4.600"/>`;
+  const jewel = gem ? `<circle class="jewel" cx="25" cy="26" r="5.500"/><path class="shine" d="M22 24.500a4 4 0 0 1 3-2"/>` : '';
+  return `<svg viewBox="0 0 132 52" class="key ${engraved ? 'engraved' : ''}" aria-hidden="true">${engraved ? '' : `<g class="under">${body}</g>`}<g class="metal">${body}</g>${engraved ? '' : '<path class="edge" d="M44 24h76"/>'}${jewel}</svg>`;
+}
 
 /** 나방 문양: 날개 점 0~2개, 더듬이 곧음/말림, 몸통 민무늬/줄무늬 */
 export function mothBody(id: number): string {

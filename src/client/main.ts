@@ -2,7 +2,7 @@ import '@fontsource/gowun-batang/korean-700.css';
 import '@fontsource/gowun-batang/latin-700.css';
 import './style.css';
 import './wide.css';
-import { DEFAULT_DIFFICULTY, DIFFICULTIES, FINAL_DOOR, type Chapter, type Difficulty } from '../shared/config';
+import { DEFAULT_DIFFICULTY, DIFFICULTIES, FINAL_DOOR, WRONG_KEY_TURNS, type Chapter, type Difficulty } from '../shared/config';
 import type { Dir, EventKind, GameView, Pulse } from '../shared/protocol';
 import { isLit } from './blink';
 import { connect, currentRoom, forgetCurrent, forgetLast, isSolo, lastRoom, markSolo, remember, soloSeats, type Link, type LinkState } from './net';
@@ -31,7 +31,7 @@ function openWorld(): World | null {
 }
 const world = openWorld();
 
-const local: screens.LocalState = { difficulty: DEFAULT_DIFFICULTY, chapter: 1, sheet: false, piece: null, pin: null, close: false, hand: 'hour', flat: !world, muted: sound.isMuted(), solo: false };
+const local: screens.LocalState = { difficulty: DEFAULT_DIFFICULTY, chapter: 1, sheet: false, piece: null, pin: null, ring: false, key: null, close: false, hand: 'hour', flat: !world, muted: sound.isMuted(), solo: false };
 
 /** 이 창이 맡은 자리. 보통 하나이고, 혼자 해보기에서는 둘이다. */
 interface Desk {
@@ -56,8 +56,21 @@ const TOASTS: Record<EventKind, string> = {
   finalWrong: `틀렸다. ${FINAL_DOOR.wrongAnswerSeconds}초가 사라졌다.`,
   swept: '물이 밀려왔다! 하트 1개를 잃었다.',
   valve: '',
+  scrap: '',
+  unlock: '열쇠가 맞았다! 쇠창살이 올라간다.',
+  wrongKey: `맞지 않는 열쇠다. 집주인이 ${WRONG_KEY_TURNS}칸 다가왔다.`,
+  noLock: '',
   halfDone: '절반이 풀렸다. 나머지 절반을 서두르자!',
 };
+
+/** 1장에서 두 역할에게 다르게 말하는 일들 */
+function mansionToast(kind: EventKind, next: GameView): string {
+  const mover = next.role === 'mover';
+  if (kind === 'scrap') return mover ? '찢어진 지도 조각을 주워 상대에게 보냈다.' : '상대가 지도 조각을 보내왔다. 찢긴 곳이 채워졌다.';
+  if (kind === 'noLock') return mover ? '' : '상대 앞에 자물쇠가 없다.';
+  if (kind === 'door' && !DIFFICULTIES[next.difficulty].guideSeesPosition) return '문이 열렸다! 그런데 문 너머는 엉뚱한 방이다.';
+  return TOASTS[kind];
+}
 
 /** 2장에서만 다르게 말하는 일들 */
 function floodToast(kind: EventKind, mine: boolean): string {
@@ -154,8 +167,8 @@ function onView(from: Desk, next: GameView): void {
   const stepped = next.chapter === 2 ? at(before) !== at(next) : next.role === 'mover' && before?.gap !== next.gap;
   if (moved || (stepped && !local.sheet)) local.close = false;
   if (moved) {
-    local.pin = local.piece = null;
-    local.sheet = false;
+    local.pin = local.piece = local.key = null;
+    local.sheet = local.ring = false;
     local.hand = 'hour';
     window.scrollTo(0, 0);
     if (before) curtain(next);
@@ -166,12 +179,14 @@ function onView(from: Desk, next: GameView): void {
   if (before && next.event && next.event.id !== (before.round === next.round ? before.event?.id : undefined)) {
     const { kind } = next.event;
     heard = kind;
-    const bad = !['door', 'halfDone', 'valve'].includes(kind);
+    const bad = !['door', 'halfDone', 'valve', 'scrap', 'unlock', 'noLock'].includes(kind);
     if (kind === 'swept') local.sheet = local.close = false;
-    const lostAgain = kind === 'door' && !DIFFICULTIES[next.difficulty].guideSeesPosition;
-    const text = next.chapter === 2 ? floodToast(kind, next.event.mine ?? true) : lostAgain ? '문이 열렸다! 그런데 문 너머는 엉뚱한 방이다.' : TOASTS[kind];
+    // 열쇠를 꽂고 나면 다음 열쇠를 새로 고른다. 맞았으면 꾸러미를 접어 지도를 보인다.
+    if (kind === 'unlock' || kind === 'wrongKey') local.key = null;
+    if (kind === 'unlock') local.ring = false;
+    const text = next.chapter === 2 ? floodToast(kind, next.event.mine ?? true) : mansionToast(kind, next);
     if (text) toast(text, bad);
-    if (bad) navigator.vibrate?.(kind === 'wrong' || kind === 'finalWrong' ? 80 : [120, 60, 180]);
+    if (bad) navigator.vibrate?.(kind === 'wrong' || kind === 'wrongKey' || kind === 'finalWrong' ? 80 : [120, 60, 180]);
   }
   if (before?.phase === 'explore' && stepped && !heard) sound.play.step();
   view = next;
@@ -180,7 +195,7 @@ function onView(from: Desk, next: GameView): void {
   render();
   if (heard) {
     world?.effect(heard === 'swept' && !next.event!.mine ? 'valve' : heard);
-    ({ trap: sound.play.trap, caught: sound.play.caught, wrong: sound.play.wrong, finalWrong: sound.play.wrong, timeout: sound.play.lose, door: sound.play.door, halfDone: sound.play.half, swept: sound.play.swept, valve: sound.play.valve })[heard]();
+    ({ trap: sound.play.trap, caught: sound.play.caught, wrong: sound.play.wrong, finalWrong: sound.play.wrong, timeout: sound.play.lose, door: sound.play.door, halfDone: sound.play.half, swept: sound.play.swept, valve: sound.play.valve, scrap: sound.play.paper, unlock: sound.play.valve, wrongKey: sound.play.wrong, noLock: sound.play.tap })[heard]();
   }
 }
 
@@ -238,8 +253,8 @@ function swap(role: string): void {
   if (!other || other === desk) return;
   desk = other;
   view = other.view;
-  local.close = local.sheet = false;
-  local.pin = local.piece = null;
+  local.close = local.sheet = local.ring = false;
+  local.pin = local.piece = local.key = null;
   deadline = other.deadline;
   setMusic();
   render();
@@ -332,6 +347,15 @@ function perform(el: HTMLElement): void {
       if (piece !== null) desk?.link?.send({ t: 'set', index: Number(index), value: piece });
       return render();
     }
+    case 'ring':
+      local.ring = !local.ring;
+      return render();
+    case 'key':
+      local.key = Number(value);
+      return render();
+    case 'turn':
+      if (local.key !== null) desk?.link?.send({ t: 'key', index: local.key });
+      return;
     case 'valve':
       return desk?.link?.send({ t: 'valve' });
     case 'pour':

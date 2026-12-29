@@ -112,7 +112,7 @@ export class World {
   effect(kind: string): void {
     this.stage.play?.effect?.(kind);
     if (kind === 'trap' || kind === 'swept') this.stage.rumble(0.45);
-    if (kind === 'wrong' || kind === 'finalWrong') this.stage.rumble(0.14);
+    if (kind === 'wrong' || kind === 'wrongKey' || kind === 'finalWrong') this.stage.rumble(0.14);
   }
 
   tap(x: number, y: number): boolean {

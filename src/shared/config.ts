@@ -22,6 +22,12 @@ export interface DifficultyConfig {
   lookalikes: number[];
   /** 구역마다 무너져 있는 통로 수. 지도에는 없고, 바로 앞에 선 이동 담당에게만 보인다. */
   rubblePerSection: number;
+  /** 쇠창살로 막힌 문 둘레의 너비(방 수). 안내 담당의 지도에서는 이곳이 찢겨 있고, 조각은 이동 담당이 저택에서 주워 온다. */
+  tornColumns: number;
+  /** 구역마다 문 둘레로 들어가는 길의 쇠창살 수. 하나만 열면 된다. 자물쇠는 이동 담당에게, 열쇠는 안내 담당에게 있다. */
+  barsPerSection: number;
+  /** 안내 담당이 쥔 꾸러미의 열쇠 수. 대부분 정답과 한 군데만 다르다. */
+  keysOnRing: number;
   /** 미로에 추가로 뚫는 통로 수 (갈림길이 늘어난다) */
   extraPassages: number;
   /** 해독서에서 얼룩진 줄 수. 메울 단서는 장치를 보는 사람에게 있다. */
@@ -42,6 +48,9 @@ export const DIFFICULTIES: Record<Difficulty, DifficultyConfig> = {
     guideSeesPosition: true,
     lookalikes: [],
     rubblePerSection: 0,
+    tornColumns: 2,
+    barsPerSection: 1,
+    keysOnRing: 4,
     extraPassages: 4,
     smudges: 0,
     flippedView: false,
@@ -57,6 +66,9 @@ export const DIFFICULTIES: Record<Difficulty, DifficultyConfig> = {
     guideSeesPosition: false,
     lookalikes: [3, 2],
     rubblePerSection: 1,
+    tornColumns: 2,
+    barsPerSection: 1,
+    keysOnRing: 6,
     extraPassages: 7,
     smudges: 0,
     flippedView: false,
@@ -72,6 +84,9 @@ export const DIFFICULTIES: Record<Difficulty, DifficultyConfig> = {
     guideSeesPosition: false,
     lookalikes: [4, 3],
     rubblePerSection: 2,
+    tornColumns: 2,
+    barsPerSection: 2,
+    keysOnRing: 8,
     extraPassages: 8,
     smudges: 2,
     flippedView: true,
@@ -81,13 +96,13 @@ export const DIFFICULTIES: Record<Difficulty, DifficultyConfig> = {
 };
 
 /** 저장된 방과 맞지 않게 규칙이 바뀌면 올린다. 예전 방은 새 지도로 다시 시작한다. */
-export const RULES_VERSION = 3;
+export const RULES_VERSION = 4;
 
 export const DEFAULT_DIFFICULTY: Difficulty = 'Normal';
 
 export type Chapter = 1 | 2;
 export const CHAPTERS: Record<Chapter, { name: string; line: string }> = {
-  1: { name: '자정의 복도', line: '한 사람은 걷고, 한 사람은 본다.' },
+  1: { name: '자정의 복도', line: '한 사람은 걷고, 한 사람은 보고 연다.' },
   2: { name: '물에 잠긴 온실', line: '둘 다 걷는다. 내 길을 열면 상대의 길이 잠긴다.' },
 };
 
@@ -148,12 +163,17 @@ export const MAP = {
   /** 위치를 모르고 시작할 때, 처음 본 모습과 똑같은 방이 구역에 적어도 이만큼 있다 */
   minLookalikeRooms: 3,
   /** 위치를 찾고, 막힌 길을 돌아 문까지 가는 걸음의 상한 */
-  maxGuidedSteps: 18,
+  maxGuidedSteps: 24,
+  /** 지도 조각은 들어선 방에서 적어도 이만큼 떨어져 있다 */
+  minStepsToScrap: 2,
   /** 안전한 길 바로 옆에 붙어 있어야 하는 함정 수 */
   minTrapsBesidePath: 1,
   /** 어느 방에서든 이 걸음 안에 가구가 있다 */
   maxStepsToLandmark: 3,
 } as const;
+
+/** 틀린 열쇠를 꽂으면 집주인이 다가오는 칸 수 (맞는 열쇠는 1칸) */
+export const WRONG_KEY_TURNS = 2;
 
 export const FINAL_DOOR = {
   seconds: 90,

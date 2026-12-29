@@ -1,7 +1,7 @@
 import { DIFFICULTIES, type Difficulty } from '../../src/shared/config';
 import type { Action, Dir, Seat } from '../../src/shared/protocol';
 import { roleOf } from '../../src/game/core';
-import { buildRound, deviceRole, type GameState } from '../../src/game/engine';
+import { barredExits, buildRound, deviceRole, lockAt, type GameState } from '../../src/game/engine';
 import { act } from '../../src/game/game';
 import { DIRS, distances, neighbor, openExits } from '../../src/game/map';
 import { solveBells, solveClock, solveGears, solveLamps } from '../../src/game/puzzles';
@@ -28,9 +28,17 @@ function guide(g: GameState): (at: number) => Dir {
 }
 export const safeDir = (g: GameState) => guide(g)(g.pos);
 export function walk(g: GameState): GameState {
-  const next = guide(g);
-  while (g.phase === 'explore') g = must(g, seatOf(g, 'mover'), { t: 'move', dir: next(g.pos) });
+  while (g.phase === 'explore') g = step(g);
   return g;
+}
+/** 안내 담당이 맞는 열쇠로 앞의 쇠창살을 연다. */
+export function unlock(g: GameState): GameState {
+  return must(g, seatOf(g, 'guide'), { t: 'key', index: g.keyrings[g.section].indexOf(lockAt(g)!.key) });
+}
+/** 문 쪽으로 한 걸음. 쇠창살이 막고 있으면 연다. */
+export function step(g: GameState): GameState {
+  const dir = safeDir(g);
+  return barredExits(g, g.pos) & (1 << dir) ? unlock(g) : must(g, seatOf(g, 'mover'), { t: 'move', dir });
 }
 export function openDoor(g: GameState): GameState {
   const seat = seatOf(g, deviceRole(g.section));

@@ -607,6 +607,35 @@ export function addRubble(k: Kit, at: [number, number, number], sideways: boolea
   });
 }
 
+/** 통로를 막은 쇠창살과 자물쇠. 바닥이 y=0이고 통로를 가로지른다. */
+export function addBars(k: Kit, at: [number, number, number], sideways: boolean, height: number, scale = 1, bright = false): void {
+  const iron = bright ? '#a9a6c8' : '#6b6989';
+  const pale = bright ? '#d6d3ee' : '#9390b2';
+  k.group({ at, scale, turn: [0, sideways ? Math.PI / 2 : 0, 0] }, () => {
+    for (let i = 0; i < 6; i++) {
+      const x = -0.35 + i * 0.14;
+      k.tube(0.022, 0.024, height, iron, [x, height / 2 + 0.04, 0], { finish: 'metal', sides: 12 });
+      k.lathe([[0.026, 0], [0.036, 0.03], [0.02, 0.06], [0, 0.15]], '#d9a441', [x, height + 0.03, 0], { finish: 'metal', sides: 14 });
+      k.lathe([[0, 0], [0.026, 0.05], [0.024, 0.07]], iron, [x, 0, 0], { finish: 'metal', sides: 12 });
+      for (const t of [0.24, 0.8]) k.ball(0.034, pale, [x, height * t, 0], { finish: 'metal', scale: [1, 0.6, 1] });
+    }
+    for (const t of [0.24, 0.8]) {
+      k.box([0.86, 0.05, 0.034], iron, [0, height * t, 0], { finish: 'metal', r: 0.01 });
+      for (const x of [-0.42, -0.21, 0, 0.21, 0.42]) k.ball(0.013, '#a5a2c0', [x, height * t, 0.02], { finish: 'metal' });
+    }
+    // 놋쇠 자물쇠
+    k.group({ at: [0, height * 0.52, 0] }, () => {
+      for (const s of [1, -1]) {
+        k.slab(smooth([[-0.13, -0.14], [0.13, -0.14], [0.16, 0], [0.12, 0.13], [0, 0.17], [-0.12, 0.13], [-0.16, 0]], 4), 0.03, '#d9a441', [0, 0, s * 0.045], { finish: 'metal', bevel: 0.01 });
+        k.ring(0.062, 0.011, '#8a5a1e', [0, 0.02, s * 0.066], { finish: 'metal' });
+        k.tube(0.024, 0.024, 0.02, '#20122a', [0, 0.03, s * 0.066], { turn: [Math.PI / 2, 0, 0], sides: 16 }).box([0.02, 0.06, 0.02], '#20122a', [0, -0.005, s * 0.066], { r: 0.003 });
+        for (const [x, y] of [[-0.1, -0.1], [0.1, -0.1], [-0.115, 0.07], [0.115, 0.07]]) k.ball(0.014, '#ffe6a0', [x, y, s * 0.063], { finish: 'metal' });
+      }
+      k.ring(0.1, 0.02, '#8f8cae', [0, 0.17, 0], { finish: 'metal', arc: Math.PI });
+    });
+  });
+}
+
 /** 벽 장식. 가구 단서와 헷갈리지 않도록 가구 목록에 없는 물건만 건다. */
 function decorate(k: Kit, theme: Theme, rnd: () => number, z: number, h: number, back: boolean): void {
   const y = h * 0.63;

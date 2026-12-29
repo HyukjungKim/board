@@ -1,16 +1,17 @@
 import * as THREE from 'three';
-import type { FullMap } from '../../shared/protocol';
+import type { FullMap, GuideMap } from '../../shared/protocol';
 import { trailParts } from '../art';
 import { smallHero as hero, smallLandlord, type Figure } from './figures';
-import { damp, dispose, halo, Kit } from './kit';
+import { clamp01, damp, dispose, easeOutBack, halo, Kit, seeded } from './kit';
 import { around } from './props-families';
 import { addDust, addLights, backdrop } from './light';
 import { addProp } from './props';
-import { addRoom, addRubble, addTrap, CELL, floorGeometry, floorMaterial, THEMES } from './room';
+import { addBars, addRoom, addRubble, addTrap, CELL, floorGeometry, floorMaterial, THEMES } from './room';
 import type { Framing, Play } from './stage';
+import { addScrap } from './walk';
 
 export interface BoardState {
-  map: FullMap;
+  map: FullMap & Partial<GuideMap>;
   section: number;
   gap: number;
   marker: number | null;
@@ -27,6 +28,11 @@ export class BoardScene implements Play {
   private rows: number;
   private traps: THREE.Group | null = null;
   private trapKey = '';
+  /** 구역마다 지어 둔 방들과 그때 찢겨 있던 방. 조각을 받으면 다시 짓는다. */
+  private sections: { group: THREE.Group; torn: string; born: number }[] = [];
+  private bars = new Map<string, { group: THREE.Group; open: boolean }>();
+  private scraps: { group: THREE.Group; cell: number }[] = [];
+  private time = 0;
   private alarms: THREE.Sprite[] = [];
   private piece: Figure;
   private pieces: Figure[] = [];
@@ -51,7 +57,6 @@ export class BoardScene implements Play {
     scene.add(this.spots);
 
     this.buildTray();
-    for (let s = 0; s < THEMES.length; s++) this.buildSection(s);
     map.doors.forEach((cell, i) => this.buildGate(cell, i));
 
     this.piece = hero(moverSeat);
@@ -117,7 +122,7 @@ export class BoardScene implements Play {
     this.scene.add(k.build());
   }
 
-  private buildSection(section: number): void {
+  private buildSection(section: number): THREE.Group {
     const { map } = this.state;
     const size = map.exits.length / THEMES.length;
     const k = new Kit('low');
@@ -127,6 +132,11 @@ export class BoardScene implements Play {
     for (let i = 0; i < size; i++) {
       const cell = section * size + i;
       const p = this.spot(cell);
+      if (map.torn?.includes(cell)) {
+        this.addHole(k, p, cell);
+        floors.setMatrixAt(i, new THREE.Matrix4().makeScale(0, 0, 0));
+        continue;
+      }
       // 문이 있는 벽은 뚫어 두고 문짝을 단다.
       const exits = map.exits[cell] | (map.doors.includes(cell) ? 4 : 0) | (section > 0 && cell === map.doors[section - 1] + this.cols ? 1 : 0);
       addRoom(k, THEMES[section], [p.x, 0, p.z], { exits, heights: [0.46, 0.46, 0.46, 0.46], seed: cell, decorate: false, chart: true });
@@ -139,7 +149,83 @@ export class BoardScene implements Play {
       if (id === null) continue;
       addProp(furniture, id, [p.x, 0, p.z - 0.06], 1.02, 0.1, 'low');
     }
-    this.scene.add(k.build(), furniture.build(), floors);
+    return new THREE.Group().add(k.build(), furniture.build(), floors);
+  }
+
+  /** 찢겨 나간 자리. 판의 나뭇바닥이 드러나고 둘레에 뜯긴 종이가 너덜거린다. */
+  private addHole(k: Kit, p: THREE.Vector3, cell: number): void {
+    const torn = this.state.map.torn!;
+    const rnd = seeded(cell + 5);
+    const half = CELL / 2;
+    k.box([CELL, 0.05, CELL], '#2a1a24', [p.x, -0.06, p.z], { r: 0, finish: 'wood' });
+    for (let i = 0; i < 4; i++) k.box([CELL - 0.02, 0.03, CELL / 4 - 0.03], i % 2 ? '#4a2f2a' : '#543630', [p.x, -0.035, p.z - half + (i + 0.5) * (CELL / 4)], { r: 0.006, finish: 'wood' });
+    for (let i = 0; i < 3; i++) k.tube(0.022, 0.022, 0.012, '#c98f38', [p.x + (rnd() - 0.5) * 1.3, -0.012, p.z + (rnd() - 0.5) * 1.3], { finish: 'metal', sides: 10 });
+    // 이웃한 방이 남아 있는 쪽에만 뜯긴 가장자리를 두른다.
+    const sides: [number, boolean][] = [[cell - this.cols, true], [cell + 1, cell % this.cols < this.cols - 1], [cell + this.cols, true], [cell - 1, cell % this.cols > 0]];
+    sides.forEach(([next, near], dir) => {
+      if (near && torn.includes(next)) return;
+      k.group({ at: [p.x, 0, p.z], turn: [0, -dir * (Math.PI / 2), 0] }, () => {
+        const steps = 11;
+        const edge: [number, number][] = [[-half, 0], ...Array.from({ length: steps + 1 }, (_, i): [number, number] => [-half + (i / steps) * CELL, -(0.13 + rnd() * 0.24)]), [half, 0]];
+        k.slab(edge.map(([x, y]) => [x, y * 1.25] as [number, number]), 0.012, '#a97c46', [0, 0.02, -half], { turn: [-Math.PI / 2, 0, 0], bevel: 0.003, finish: 'cloth' });
+        k.slab(edge, 0.016, '#f0dfb4', [0, 0.045, -half], { turn: [-Math.PI / 2 + 0.07, 0, 0], bevel: 0.004, finish: 'cloth' });
+        k.group({ at: [(rnd() - 0.5) * 0.8, 0.09, -half + 0.22], turn: [-1.1, 0, 0.2] }, () => k.slab([[-0.14, 0.1], [0.14, 0.1], [0.05, -0.04], [-0.02, -0.12]], 0.012, '#fbeecb', [0, 0, 0], { bevel: 0.003, finish: 'cloth' }));
+      });
+    });
+  }
+
+  /** 쇠창살, 지도 조각, 찢긴 방을 지금 상태에 맞춘다. */
+  private syncVault(first: boolean): void {
+    const { map } = this.state;
+    const size = map.exits.length / THEMES.length;
+    for (let s = 0; s < THEMES.length; s++) {
+      const torn = (map.torn ?? []).filter((c) => Math.floor(c / size) === s).join();
+      const old = this.sections[s];
+      if (old?.torn === torn) continue;
+      if (old) {
+        this.scene.remove(old.group);
+        dispose(old.group);
+      }
+      const group = this.buildSection(s);
+      this.scene.add(group);
+      this.sections[s] = { group, torn, born: first ? -9 : this.time };
+    }
+    for (const { cell, dir, open } of map.bars ?? []) {
+      const at = `${cell},${dir}`;
+      if (!this.bars.has(at)) {
+        const k = new Kit();
+        addBars(k, [0, 0, 0], dir === 1, 0.6, 1.7, true);
+        const group = k.build();
+        const p = this.spot(cell);
+        group.position.set(p.x + (dir === 1 ? CELL / 2 : 0), open ? -1.4 : 0, p.z + (dir === 2 ? CELL / 2 : 0));
+        // 위에서 내려다봐도 창살로 보이도록 뒤로 눕힌다.
+        if (dir === 2) group.rotation.x = -0.62;
+        else group.rotation.z = p.x < 0 ? 0.62 : -0.62;
+        this.scene.add(group);
+        this.bars.set(at, { group, open });
+      }
+      this.bars.get(at)!.open = open;
+    }
+    const lying = (map.scraps ?? []).filter((c): c is number => c !== null);
+    this.scraps = this.scraps.filter((s) => {
+      if (lying.includes(s.cell)) return true;
+      this.scene.remove(s.group);
+      dispose(s.group);
+      return false;
+    });
+    for (const cell of lying) {
+      if (this.scraps.some((s) => s.cell === cell)) continue;
+      const k = new Kit();
+      addScrap(k);
+      const group = k.build();
+      const glow = halo('#ffe08a', 2.4, 0.45);
+      group.add(glow);
+      group.scale.setScalar(1.55);
+      group.rotation.x = -1.05;
+      group.position.copy(this.spot(cell)).setY(0.35);
+      this.scene.add(group);
+      this.scraps.push({ group, cell });
+    }
   }
 
   private buildGate(cell: number, index: number): void {
@@ -226,7 +312,8 @@ export class BoardScene implements Play {
   sync(state: BoardState, first = false): void {
     this.state = state;
     const { map } = state;
-    const trapKey = map.sprung.join();
+    this.syncVault(first);
+    const trapKey = `${map.sprung.join()}/${map.traps.length}`;
     if (first || trapKey !== this.trapKey) {
       this.trapKey = trapKey;
       for (const old of [this.traps, ...this.alarms]) {
@@ -283,6 +370,16 @@ export class BoardScene implements Play {
       else root.position.lerp(goal, 1 - Math.exp(-7 * dt));
       this.piece.animate(time, Math.min(1, far * 2));
       this.spots.position.set(root.position.x, 2.6, root.position.z + 1);
+    }
+    this.time = time;
+    for (const { group, born } of this.sections) {
+      const t = clamp01((time - born) / 0.9);
+      group.position.y = -1.2 * (1 - easeOutBack(t));
+    }
+    for (const b of this.bars.values()) b.group.position.y = damp(b.group.position.y, b.open ? -1.4 : 0, 3, dt);
+    for (const s of this.scraps) {
+      s.group.position.y = 0.42 + Math.sin(time * 2 + s.cell) * 0.07;
+      s.group.rotation.z = Math.sin(time * 1.3 + s.cell) * 0.12;
     }
     const pulse = 0.36 + Math.sin(time * 3) * 0.16;
     for (const a of this.alarms) a.material.opacity = pulse;

@@ -37,7 +37,11 @@ const STEP = (cols: number) => [-cols, 1, cols, -1];
 const readMap = (guide: Page) =>
   guide.locator('.plan').evaluate((svg: SVGElement) => ({
     marker: svg.dataset.marker === '' ? null : Number(svg.dataset.marker),
+    // 쇠창살과 조각도 방 번호로 적혀 있다. 쇠창살은 오른쪽(1) 아니면 아래(2)를 막는다.
+    bars: [...svg.querySelectorAll<SVGElement>('[data-bars][data-open="false"]')].map((b) => ({ cell: Number(b.dataset.bars), dir: Number(b.dataset.dir) })),
+    scraps: [...svg.querySelectorAll<SVGElement>('[data-scrap]')].map((s) => Number(s.dataset.scrap)),
     cells: [...svg.querySelectorAll<SVGElement>('[data-cell]')].map((c) => ({
+      torn: c.dataset.torn === 'true',
       exits: Number(c.dataset.exits),
       trap: c.dataset.trap === 'true',
       landmark: c.dataset.landmark!,
@@ -45,41 +49,77 @@ const readMap = (guide: Page) =>
     doors: [...svg.querySelectorAll<SVGElement>('[data-door]')].map((d) => Number(d.dataset.door)),
   }));
 
-/** 이동 담당이 자기 화면을 보고 말해 주는 것: 열린 쪽, 무너진 쪽, 가구. Hard에서는 방향이 거꾸로다. */
+/** 안내 담당의 지도에서 그 방의 어느 쪽에 쇠창살이 있는지 */
+const barsAt = (map: Awaited<ReturnType<typeof readMap>>, cell: number) =>
+  map.bars.reduce((bits, b) => bits | (b.cell === cell ? 1 << b.dir : 0) | (b.cell + STEP(6)[b.dir] === cell ? 1 << ((b.dir + 2) % 4) : 0), 0);
+
+/** 이동 담당이 앞의 자물쇠에 새겨진 열쇠를 설명하면, 안내 담당이 꾸러미에서 찾아 꽂는다. */
+export async function openBars(mover: Page, guide: Page, look = both): Promise<void> {
+  await look('mover');
+  await expect(mover.locator('.plate .key')).toBeVisible();
+  const shape = await mover.locator('.walk').getAttribute('data-lock');
+  await look('guide');
+  const toggle = guide.locator('.ring-toggle');
+  if (await toggle.isVisible()) await toggle.click();
+  await guide.locator(`.keys [data-shape="${shape}"]`).click();
+  await guide.getByRole('button', { name: '자물쇠에 꽂기' }).click();
+  await look('mover');
+  await expect(mover.locator('.plate')).toHaveCount(0);
+}
+
+/** 이동 담당이 자기 화면을 보고 말해 주는 것: 열린 쪽, 무너진 쪽, 쇠창살, 가구. Hard에서는 방향이 거꾸로다. */
 const describeRoom = (mover: Page, flipped: boolean) =>
   mover.evaluate((flip) => {
-    const dirs = [...document.querySelectorAll<HTMLButtonElement>('.dpad [data-dir]')].map((b) => ({ dir: (Number(b.dataset.dir) + (flip ? 2 : 0)) % 4, open: !b.disabled, fallen: b.dataset.blocked === 'true' }));
+    const dirs = [...document.querySelectorAll<HTMLButtonElement>('.dpad [data-dir]')].map((b) => ({ dir: (Number(b.dataset.dir) + (flip ? 2 : 0)) % 4, open: !b.disabled, fallen: b.dataset.blocked === 'true', barred: b.dataset.barred === 'true' }));
     const bits = (list: typeof dirs) => list.reduce((n, d) => n | (1 << d.dir), 0);
-    return { open: bits(dirs.filter((d) => d.open)), shape: bits(dirs.filter((d) => d.open || d.fallen)), landmark: document.querySelector<HTMLElement>('.walk')!.dataset.landmark! };
+    return { open: bits(dirs.filter((d) => d.open)), shape: bits(dirs.filter((d) => d.open || d.fallen || d.barred)), barred: bits(dirs.filter((d) => d.barred)), landmark: document.querySelector<HTMLElement>('.walk')!.dataset.landmark! };
   }, flipped);
 
 /** 안내 담당이 설명을 듣고 위치를 찾아 길을 불러 주고, 이동 담당이 버튼을 누른다. */
 export async function walkSection(mover: Page, guide: Page, section: number, flipped: boolean, look = both, untilFurniture = false): Promise<void> {
   await look('guide');
   await guide.locator('.plan').waitFor({ state: 'attached' });
-  const { marker, cells, doors } = await readMap(guide);
+  let map = await readMap(guide);
+  const { marker, doors } = map;
+  let { cells } = map;
+  const scrap = map.scraps.find((c) => Math.floor(c / 18) === section)!;
+  let held = false;
+  let sure: number | null = null;
   const step = STEP(6);
   const size = cells.length / 3;
   await look('mover');
   // 처음 선 방을 0으로 놓고, 걸어 본 방마다 들은 설명을 적는다.
-  const seen = new Map<number, { open: number; shape: number; landmark: string }>();
+  const seen = new Map<number, { open: number; shape: number; barred: number; landmark: string }>();
   let at = 0;
   for (let turn = 0; turn < 40; turn++) {
     seen.set(at, await describeRoom(mover, flipped));
     if (untilFurniture && seen.get(at)!.landmark) return;
     const starts = marker !== null ? [marker] : [...Array(size).keys()].map((i) => section * size + i);
     // 문에 닿으면 바로 다음 장면이 되므로, 아직 걷고 있다면 지나온 방 가운데 문은 없다.
-    const guesses = starts.filter((s) => [...seen].every(([off, r]) => s + off !== doors[section] && cells[s + off]?.exits === r.shape && cells[s + off].landmark === r.landmark));
+    // 쇠창살 안쪽은 열쇠 없이 들어갈 수 없으므로, 찢긴 방일 수는 없다.
+    const guesses: number[] = sure !== null ? [sure] : starts.filter((s) => [...seen].every(([off, r]) => s + off !== doors[section] && !cells[s + off]?.torn && cells[s + off]?.exits === r.shape && barsAt(map, s + off) === r.barred && cells[s + off].landmark === r.landmark));
     expect(guesses.length).toBeGreaterThan(0);
     const found = guesses.length === 1;
-    const goal = (off: number) => (found && !untilFurniture ? guesses[0] + off === doors[section] : !seen.has(off));
+    if (found) sure = guesses[0];
+    if (sure !== null && !held && seen.has(scrap - sure)) {
+      // 조각을 주웠으니 안내 담당의 지도가 채워졌다.
+      held = true;
+      await look('guide');
+      await expect(guide.locator(`.plan [data-scrap="${scrap}"]`)).toHaveCount(0);
+      map = await readMap(guide);
+      cells = map.cells;
+      expect(cells.slice(section * 18, section * 18 + 18).some((c) => c.torn)).toBe(false);
+      await look('mover');
+    }
+    // 위치를 찾으면 지도 조각부터 줍고, 채워진 지도를 보며 문으로 간다.
+    const goal = (off: number) => (found && !untilFurniture ? guesses[0] + off === (held ? doors[section] : scrap) : !seen.has(off));
     let from = new Map<number, [number, number]>();
     const search = (avoidDoor: boolean): number | undefined => {
       from = new Map();
       const queue = [at];
       for (const off of queue) {
         if (goal(off)) return off;
-        const open = seen.get(off)?.open ?? cells[guesses[0] + off].exits;
+        const open = seen.has(off) ? seen.get(off)!.open | (held ? seen.get(off)!.barred : 0) : cells[guesses[0] + off].exits & ~(held ? 0 : barsAt(map, guesses[0] + off));
         step.forEach((delta, dir) => {
           const next = off + delta;
           if (!(open & (1 << dir)) || next === at || from.has(next)) return;
@@ -95,6 +135,10 @@ export async function walkSection(mover: Page, guide: Page, section: number, fli
     expect(target).toBeDefined();
     let [prev, dir] = from.get(target!)!;
     while (prev !== at) [prev, dir] = from.get(prev)!;
+    if (seen.get(at)!.barred & (1 << dir)) {
+      await openBars(mover, guide, look);
+      continue;
+    }
     const gap = Number(await mover.locator('[data-gap]').getAttribute('data-gap'));
     await mover.locator(`.dpad [data-dir="${flipped ? (dir + 2) % 4 : dir}"]`).click();
     at += step[dir];

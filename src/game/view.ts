@@ -1,7 +1,7 @@
 import { DIFFICULTIES, RANKS } from '../shared/config';
-import type { Dir, FinalView, FullMap, GameResult, GameView, PuzzleView, ResultStats, RoomCell, Seat } from '../shared/protocol';
+import type { Dir, FinalView, FullMap, GuideMap, GameResult, GameView, PuzzleView, ResultStats, RoomCell, Seat } from '../shared/protocol';
 import { roleOf, type Core } from './core';
-import { deviceRole, type GameState } from './engine';
+import { barredExits, deviceRole, lockAt, type GameState } from './engine';
 import { DIRS, openExits } from './map';
 
 export interface Presence {
@@ -28,17 +28,38 @@ function moverRooms(state: GameState): RoomCell[] {
     .map((cell) => ({
       dx: sign * ((cell % cols) - (pos % cols)) + 0,
       dy: sign * (Math.floor(cell / cols) - Math.floor(pos / cols)) + 0,
-      exits: dirsOf(open[cell]),
+      exits: dirsOf(open[cell] & ~barredExits(state, cell)),
       blocked: dirsOf(map.rubble[cell]),
       landmark: map.landmarks[cell],
       sprung: state.sprung.includes(cell),
+      barred: dirsOf(barredExits(state, cell)),
     }));
 }
 
-/** 안내 담당이 보는 지도. 말이 출발한 방과 무너진 통로는 넣지 않는다. */
+/** 저택 전체의 지도. 말이 출발한 방과 무너진 통로는 넣지 않는다. */
 function fullMap(state: GameState): FullMap {
   const { cols, rows, exits, landmarks, traps, doors } = state.map;
   return { cols, rows, exits, landmarks, traps, sprung: state.sprung, doors };
+}
+
+/** 안내 담당의 지도. 조각을 줍기 전에는 찢겨 나간 방에 무엇이 있는지 보내지 않는다. */
+function guideMap(state: GameState): GuideMap {
+  const { map } = state;
+  const size = map.exits.length / map.entries.length;
+  const torn = map.torn.filter((cell) => !state.scraps[Math.floor(cell / size)]);
+  const gone = new Set(torn);
+  const full = fullMap(state);
+  return {
+    ...full,
+    exits: full.exits.map((bits, cell) => (gone.has(cell) ? 0 : bits)),
+    landmarks: full.landmarks.map((id, cell) => (gone.has(cell) ? null : id)),
+    traps: full.traps.filter((cell) => !gone.has(cell)),
+    marker: DIFFICULTIES[state.difficulty].guideSeesPosition ? state.pos : null,
+    torn,
+    scraps: map.scraps.map((cell, i) => (state.scraps[i] ? null : cell)),
+    bars: state.locks.map(({ cell, dir, open }) => ({ cell, dir, open })),
+    keys: state.keyrings[state.section],
+  };
 }
 
 function puzzleView(state: GameState, seat: Seat): PuzzleView {
@@ -122,13 +143,10 @@ export function mansionView(state: GameState, seat: Seat, presence: Presence, no
   const view = baseView(state, seat, presence, now);
   const { role } = view;
   if (state.phase === 'explore') {
-    if (role === 'mover') view.rooms = moverRooms(state);
-    else {
-      view.map = {
-        ...fullMap(state),
-        marker: DIFFICULTIES[state.difficulty].guideSeesPosition ? state.pos : null,
-      };
-    }
+    if (role === 'mover') {
+      view.rooms = moverRooms(state);
+      view.lock = lockAt(state)?.key;
+    } else view.map = guideMap(state);
   }
   if (state.phase === 'door') view.puzzle = puzzleView(state, seat);
   // 멈춘 동안 풀지 못하도록 퍼즐을 보내지 않는다.

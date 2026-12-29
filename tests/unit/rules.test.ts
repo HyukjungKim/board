@@ -1,13 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import { DIFFICULTIES, FINAL_DOOR, type Difficulty } from '../../src/shared/config';
+import { DIFFICULTIES, FINAL_DOOR, WRONG_KEY_TURNS, type Difficulty } from '../../src/shared/config';
 import { ALL_FURNITURE, kindOf } from '../../src/shared/furniture';
 import type { Dir } from '../../src/shared/protocol';
 import { act, expire as expireAny, setPaused as pauseAny, viewFor } from '../../src/game/game';
-import type { GameState } from '../../src/game/engine';
+import { lockAt, type GameState } from '../../src/game/engine';
+import { similarKeys } from '../../src/shared/keys';
 import { DIRS, neighbor, openExits } from '../../src/game/map';
 import { solveClock, solveGears } from '../../src/game/puzzles';
 import { toMansionDir } from '../../src/game/view';
-import { bothReady, createGame, LEVELS, must, NOW, openDoor, safeDir, solveFinal, started, toFinal, walk } from './helpers';
+import { bothReady, createGame, LEVELS, must, NOW, openDoor, safeDir, solveFinal, started, step, toFinal, unlock, walk } from './helpers';
 
 const expire = expireAny as (g: GameState, now: number, seed: number) => GameState | null;
 const setPaused = pauseAny as (g: GameState, paused: boolean, now: number) => GameState | null;
@@ -91,6 +92,81 @@ describe('위치 찾기와 무너진 통로', () => {
     const g = openDoor(walk(started('Easy', 5)));
     expect(g.pos).toBe(g.map.doors[0] + 6);
     expect(see(g, 1).map!.marker).toBe(g.pos);
+  });
+});
+
+/** 자물쇠 앞에 세운다. */
+function besideLock(g: GameState): GameState {
+  g = structuredClone(g);
+  g.pos = g.locks[0].cell;
+  if (g.map.torn.includes(g.pos)) g.pos = neighbor(g.pos, g.locks[0].dir);
+  return g;
+}
+
+describe('찢어진 지도와 열쇠 꾸러미', () => {
+  it('이동 담당이 조각을 주우면 안내 담당의 지도가 채워진다', () => {
+    let g = started('Normal', 5);
+    const { map } = g;
+    const before = see(g, 1).map!;
+    expect(before.scraps[0]).toBe(map.scraps[0]);
+    const torn = map.torn.filter((c) => c < 18);
+    expect(before.torn).toEqual(map.torn);
+    const back = DIRS.find((d) => openExits(map)[map.scraps[0]] & (1 << d))!;
+    g = structuredClone(g);
+    g.pos = neighbor(map.scraps[0], back);
+    g = must(g, 0, { t: 'move', dir: ((back + 2) % 4) as Dir });
+    expect(g.event!.kind).toBe('scrap');
+    const after = see(g, 1).map!;
+    expect(after.scraps[0]).toBeNull();
+    for (const c of torn) {
+      expect(after.torn).not.toContain(c);
+      expect(after.exits[c]).toBe(map.exits[c]);
+      expect(after.landmarks[c]).toBe(map.landmarks[c]);
+    }
+    expect(after.torn).toEqual(map.torn.filter((c) => c >= 18));
+  });
+  it('쇠창살은 맞는 열쇠로만 열리고, 열쇠는 안내 담당만 꽂을 수 있다', () => {
+    const g = besideLock(started('Normal', 5));
+    const lock = lockAt(g)!;
+    const right = g.keyrings[0].indexOf(lock.key);
+    expect(see(g, 0).lock).toBe(lock.key);
+    expect(act(g, 0, { t: 'key', index: right }, NOW, 1)).toBeNull();
+    expect(act(g, 1, { t: 'key', index: 99 }, NOW, 1)).toBeNull();
+    const wrong = must(g, 1, { t: 'key', index: (right + 1) % g.keyrings[0].length });
+    expect(wrong.event!.kind).toBe('wrongKey');
+    expect(wrong.gap).toBe(g.gap - WRONG_KEY_TURNS);
+    expect(lockAt(wrong)).toBeDefined();
+    const opened = unlock(g);
+    expect(opened).toMatchObject({ gap: g.gap - 1, event: { kind: 'unlock' } });
+    expect(lockAt(opened)).toBeUndefined();
+    expect(see(opened, 0).lock).toBeUndefined();
+    const dir = (g.pos === lock.cell ? lock.dir : (lock.dir + 2) % 4) as Dir;
+    expect(act(g, 0, { t: 'move', dir }, NOW, 1)).toBeNull();
+    expect(act(opened, 0, { t: 'move', dir }, NOW, 1)).not.toBeNull();
+  });
+  it('자물쇠 앞이 아니면 열쇠를 꽂을 수 없고 턴도 쓰지 않는다', () => {
+    const g = started('Normal', 5);
+    const tried = must(g, 1, { t: 'key', index: 0 });
+    expect(tried).toMatchObject({ gap: g.gap, event: { kind: 'noLock' } });
+  });
+  it('틀린 열쇠로는 하트를 한 번에 하나만 잃는다', () => {
+    const g = besideLock(started('Normal', 5));
+    g.gap = 1;
+    const right = g.keyrings[0].indexOf(lockAt(g)!.key);
+    expect(must(g, 1, { t: 'key', index: (right + 1) % 6 }).hearts).toBe(2);
+  });
+  it.each(LEVELS)('%s: 꾸러미의 열쇠는 모두 다르고, 정답과 한 군데만 다른 열쇠가 섞여 있다', (level) => {
+    for (let seed = 0; seed < 40; seed++) {
+      const g = started(level, seed);
+      g.keyrings.forEach((ring, s) => {
+        expect(new Set(ring).size).toBe(DIFFICULTIES[level].keysOnRing);
+        const keys = g.locks.filter((l) => l.section === s).map((l) => l.key);
+        for (const key of keys) {
+          expect(ring).toContain(key);
+          expect(similarKeys(key).filter((k) => ring.includes(k)).length).toBeGreaterThan(1);
+        }
+      });
+    }
   });
 });
 
@@ -181,7 +257,18 @@ describe('비밀 정보', () => {
           for (const word of ['seed', 'token', 'moverSeat', '"pos"', 'trail']) expect(text).not.toContain(word);
         }
         expect(JSON.stringify(mover)).not.toContain('traps');
-        expect(JSON.stringify(guide)).not.toMatch(/entries|rubble|blocked|detours/);
+        expect(JSON.stringify(guide)).not.toMatch(/entries|rubble|blocked|detours|"lock|"key"/);
+        if (g.phase === 'explore') {
+          expect(JSON.stringify(mover)).not.toMatch(/keys|torn/);
+          const held = g.scraps[g.section];
+          for (const cell of g.map.torn.filter((c) => Math.floor(c / 18) === g.section)) {
+            expect(guide.map!.torn.includes(cell)).toBe(!held);
+            if (held) continue;
+            expect(guide.map!.exits[cell]).toBe(0);
+            expect(guide.map!.landmarks[cell]).toBeNull();
+            expect(guide.map!.traps).not.toContain(cell);
+          }
+        }
         if (g.phase === 'explore') expect(guide.map!.marker).toBe(level === 'Easy' ? g.pos : null);
         if (g.phase === 'door') {
           const [device, decoder] = g.section === 0 ? [mover, guide] : [guide, mover];
@@ -195,7 +282,7 @@ describe('비밀 정보', () => {
       expect(see(lobby, 1).map).toBeUndefined();
       while (g.phase === 'explore' || g.phase === 'door') {
         check();
-        g = g.phase === 'door' ? openDoor(g) : must(g, 0, { t: 'move', dir: safeDir(g) });
+        g = g.phase === 'door' ? openDoor(g) : step(g);
       }
       g = bothReady(g);
       const [m, d] = [see(g, 0).final!, see(g, 1).final!];

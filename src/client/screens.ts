@@ -1,5 +1,5 @@
-import { CHAPTERS, DEFAULT_DIFFICULTY, DIFFICULTIES, FINAL_DOOR, type Chapter, type Difficulty } from '../shared/config';
-import type { Dir, FullMap, GameView, GearDecoder, GearDevice, LampDecoder, LampDevice, ResultStats } from '../shared/protocol';
+import { CHAPTERS, DEFAULT_DIFFICULTY, DIFFICULTIES, FINAL_DOOR, WRONG_KEY_TURNS, type Chapter, type Difficulty } from '../shared/config';
+import type { Dir, FullMap, GameView, GuideMap, GearDecoder, GearDevice, LampDecoder, LampDevice, ResultStats } from '../shared/protocol';
 import * as art from './art';
 import * as flood from './flood-screens';
 
@@ -22,6 +22,9 @@ export interface LocalState {
   /** 2장: 집어 든 일기 조각 */
   piece: number | null;
   pin: number | null;
+  /** 1장: 열쇠 꾸러미를 펼쳤는지와, 고른 열쇠 */
+  ring: boolean;
+  key: number | null;
   hand: 'hour' | 'minute';
   /** 3D를 못 쓰는 기기면 true. 그때는 평면 그림으로 보여 준다. */
   flat: boolean;
@@ -117,15 +120,15 @@ function lobby(view: GameView, local: LocalState): string {
   const me = CHARACTERS[view.seat];
   const mover = view.role === 'mover';
   const { flippedView, guideSeesPosition, smudges } = DIFFICULTIES[view.difficulty];
-  return `<main class="briefing">
+  return `<main class="briefing long">
     ${local.flat ? me.art : slot('hero', `hero${view.seat}`, { seat: view.seat }, 'tall')}
     <p class="job">${me.job} ${me.name}</p>
     <h2>${ROLE_NAMES[view.role]}</h2>
     <ul>
       ${
         mover
-          ? `<li>말을 움직이는 사람은 당신뿐이다.</li><li>함정은 보이지 않는다. 가기 전에 물어보자.</li>${guideSeesPosition ? '' : '<li>어느 방에서 시작하는지 아무도 모른다.</li><li>지도와 달리 무너진 통로가 있다. 당신에게만 보인다.</li>'}`
-          : `<li>길과 함정은 당신에게만 보인다.</li><li>직접 움직일 수는 없다. 말로 이끌자.</li>${guideSeesPosition ? '' : '<li>말이 어느 방에 있는지 모른다. 주변을 물어 찾아내자.</li><li>상대가 길이 무너졌다고 하면 길을 다시 짜자. 지도에는 나오지 않는다.</li>'}`
+          ? `<li>말은 당신만 움직인다. 함정은 보이지 않으니 물어보자.</li><li>상대의 지도는 찢겨 있다. 저택에서 조각을 주워 채워 주자.</li><li>쇠창살의 열쇠는 상대에게 있다. 자물쇠에 새겨진 모양을 말해 주자.</li>${guideSeesPosition ? '' : '<li>어느 방에서 시작하는지 아무도 모른다. 무너진 통로는 당신에게만 보인다.</li>'}`
+          : `<li>길과 함정은 당신에게만 보인다. 말로 이끌자.</li><li>지도가 찢겨 있다. 떨어진 조각은 상대만 주울 수 있다.</li><li>쇠창살의 열쇠는 당신에게 있다. 틀린 열쇠를 꽂으면 집주인이 ${WRONG_KEY_TURNS}칸 다가온다.</li>${guideSeesPosition ? '' : '<li>말이 어느 방에 있는지 모른다. 주변을 물어 찾아내자. 무너진 통로도 지도에는 없다.</li>'}`
       }
       ${flippedView ? '<li><b>두 사람의 지도는 서로 거꾸로다.</b> 한쪽의 오른쪽은 다른 쪽의 왼쪽이다.</li>' : ''}
       ${smudges ? '<li>해독서의 얼룩진 줄은 장치 쪽 쪽지를 함께 읽어야 풀린다.</li>' : ''}
@@ -170,7 +173,8 @@ function explore(view: GameView, local: LocalState): string {
       const x = (r.dx + 2) * S;
       const y = (r.dy + 2) * S;
       const current = r === here;
-      const passages = [...r.exits, ...r.blocked]
+      const barred = r.barred ?? [];
+      const passages = [...r.exits, ...r.blocked, ...barred]
         .map((d) => {
           const [px, py, w, h] = [
             [18, -8, 24, 16],
@@ -178,7 +182,7 @@ function explore(view: GameView, local: LocalState): string {
             [18, 52, 24, 16],
             [-8, 18, 16, 24],
           ][d];
-          return `<rect class="passage ${r.blocked.includes(d) ? 'fallen' : ''}" x="${x + px}" y="${y + py}" width="${w}" height="${h}"/>`;
+          return `<rect class="passage ${r.blocked.includes(d) ? 'fallen' : barred.includes(d) ? 'barred' : ''}" x="${x + px}" y="${y + py}" width="${w}" height="${h}"/>`;
         })
         .join('');
       return `<g class="room ${current ? 'here' : ''}" ${current && r.landmark !== null ? 'data-act="inspect" role="button" tabindex="0"' : ''}><rect class="floor" x="${x + 4}" y="${y + 4}" width="52" height="52" rx="3"/>${passages}${
@@ -190,22 +194,24 @@ function explore(view: GameView, local: LocalState): string {
   const fallen = here.blocked.length ? `<p class="here-name"><strong>${here.blocked.map((d) => art.DIR_NAMES[d]).join(', ')} 통로가 무너졌다</strong></p>` : '';
   const flatView = () => `<svg class="dark" viewBox="0 0 300 300" role="img" aria-label="지나온 방"><defs><radialGradient id="glow"><stop offset="0" stop-color="#ffd98a" stop-opacity=".5"/><stop offset="1" stop-color="#ffd98a" stop-opacity="0"/></radialGradient></defs>${cells}<circle cx="150" cy="150" r="95" fill="url(#glow)" pointer-events="none"/><svg x="152" y="146" width="28" height="28" viewBox="0 0 48 48">${art.pawn}</svg></svg>`;
   // 어떤 물건이 단서인지는 화면에서 알려 주지 않는다. 두 사람이 스스로 알아내야 한다.
-  return `<main class="walk" data-landmark="${landmark ?? ''}" data-close="${local.close}">
+  return `<main class="walk" data-landmark="${landmark ?? ''}" data-close="${local.close}" data-lock="${view.lock ?? ''}">
     ${!local.flat ? '<div class="viewport"></div>' : local.close && landmark !== null ? `<img class="dark" data-act="inspect" src="${art.portrait(landmark)}" alt="방에 있는 가구">` : flatView()}
     ${fallen}
-    <div class="dpad">${DIRS.map((d) => `<button data-act="move" data-dir="${d}" data-blocked="${here.blocked.includes(d)}" ${here.exits.includes(d) ? '' : 'disabled'}>${art.arrow(d)}</button>`).join('')}</div>
+    ${view.lock === undefined ? '' : `<div class="plate" role="img" aria-label="자물쇠">${art.key(view.lock, true)}</div>`}
+    <div class="dpad">${DIRS.map((d) => `<button data-act="move" data-dir="${d}" data-blocked="${here.blocked.includes(d)}" data-barred="${here.barred?.includes(d) ?? false}" ${here.exits.includes(d) ? '' : 'disabled'}>${art.arrow(d)}</button>`).join('')}</div>
   </main>`;
 }
 
-function board(map: FullMap, opts: { marker?: number | null; pin?: number | null; trail?: number[] }): string {
+function board(map: FullMap & Partial<GuideMap>, opts: { marker?: number | null; pin?: number | null; trail?: number[] }): string {
   const S = 40;
   const at = (cell: number) => [(cell % map.cols) * S, Math.floor(cell / map.cols) * S];
   const walls: string[] = [];
   const cells = map.exits
     .map((exits, cell) => {
       const [x, y] = at(cell);
-      if (!(exits & 2)) walls.push(`M${x + S} ${y}v${S}`);
-      if (!(exits & 4)) walls.push(`M${x} ${y + S}h${S}`);
+      if (map.torn?.includes(cell)) return `<g data-cell="${cell}" data-exits="" data-trap="false" data-landmark="" data-torn="true"><rect class="tile torn" x="${x}" y="${y}" width="${S}" height="${S}"/></g>`;
+      if (!(exits & 2) && !map.torn?.includes(cell + 1)) walls.push(`M${x + S} ${y}v${S}`);
+      if (!(exits & 4) && !map.torn?.includes(cell + map.cols)) walls.push(`M${x} ${y + S}h${S}`);
       const trap = map.traps.includes(cell);
       const sprung = map.sprung.includes(cell);
       const mark = map.landmarks[cell];
@@ -234,9 +240,17 @@ function board(map: FullMap, opts: { marker?: number | null; pin?: number | null
   const trail = opts.trail
     ? `<path class="trail" d="${art.trailParts(opts.trail, map.cols).map((part) => `M${part.map((c) => at(c).map((v) => v + S / 2).join(' ')).join('L')}`).join('')}"/><path class="fallen" d="${fallen}"/>`
     : '';
+  const scraps = (map.scraps ?? []).map((cell) => (cell === null ? '' : `<g data-scrap="${cell}">${token(cell, 'scrap-mark', '<path d="M8 10l7 3 6-4 8 3 5-3 7 4-2 9 3 7-4 9-8-2-6 3-7-3-8 3-3-9 3-7z"/><path class="ink" d="M15 21h9v8h9M29 18l5 5m0-5-5 5"/>')}</g>`)).join('');
+  const bars = (map.bars ?? [])
+    .map(({ cell, dir, open }) => {
+      const [x, y] = at(cell);
+      const [cx, cy] = dir === 1 ? [x + S, y + S / 2] : [x + S / 2, y + S];
+      return `<g class="bars ${open ? 'open' : ''}" data-bars="${cell}" data-dir="${dir}" data-open="${open}" transform="translate(${cx} ${cy}) rotate(${dir === 1 ? 90 : 0})"><path d="M-13 0h26M-10-6V6M-3.300-6V6M3.300-6V6M10-6V6"/></g>`;
+    })
+    .join('');
   const marker = opts.marker == null ? '' : token(opts.marker, 'marker live', art.pawn);
   const pin = opts.pin == null ? '' : token(opts.pin, 'pin', '<path d="M24 44C10 28 8 22 8 17a16 16 0 0 1 32 0c0 5-2 11-16 27z"/><circle cx="24" cy="17" r="6"/>');
-  return `<svg class="plan" viewBox="-3 -3 ${map.cols * S + 6} ${map.rows * S + 9}" data-marker="${opts.marker ?? ''}">${cells}${trail}<path class="walls" d="M0 0h${map.cols * S}v${map.rows * S}H0z${walls.join('')}"/>${doors}${pin}${marker}</svg>`;
+  return `<svg class="plan" viewBox="-3 -3 ${map.cols * S + 6} ${map.rows * S + 9}" data-marker="${opts.marker ?? ''}">${cells}${trail}<path class="walls" d="M0 0h${map.cols * S}v${map.rows * S}H0z${walls.join('')}"/>${doors}${bars}${scraps}${pin}${marker}</svg>`;
 }
 
 /** 3D 판 위에는 같은 지도를 보이지 않게 얹어, 화면 읽기 도구로도 읽을 수 있게 한다. */
@@ -253,7 +267,13 @@ function guide(view: GameView, local: LocalState): string {
       : picked === null
         ? '핀을 꽂은 방'
         : `<span>핀을 꽂은 방</span><img data-act="inspect" role="button" tabindex="0" src="${art.portrait(picked)}" alt="핀을 꽂은 방의 가구">`;
-  return `<main class="chart ${live ? '' : 'lost'}">${mapView(local, board(map, { marker: map.marker, pin: live ? null : local.pin }))}<p class="caption">${caption}</p>${local.close && picked !== null ? `<div class="closeup" data-act="inspect"><img src="${art.portrait(picked)}" alt="핀을 꽂은 방의 가구"></div>` : ''}</main>`;
+  const keys = map.keys
+    .map((id, i) => `<button data-act="key" data-value="${i}" data-shape="${id}" aria-pressed="${local.key === i}" aria-label="${i + 1}번째 열쇠">${art.key(id)}</button>`)
+    .join('');
+  return `<main class="chart ${live ? '' : 'lost'}">${mapView(local, board(map, { marker: map.marker, pin: live ? null : local.pin }))}
+    <div class="desk"><p class="caption">${caption}</p><button class="ring-toggle" data-act="ring" aria-expanded="${local.ring}">열쇠 꾸러미</button></div>
+    <section class="keyring ${local.ring ? 'open' : ''}" aria-label="열쇠 꾸러미"><div class="keys">${keys}</div><div class="keyring-foot"><button class="ring-close" data-act="ring">접기</button><button class="primary" data-act="turn" ${local.key === null ? 'disabled' : ''}>자물쇠에 꽂기</button></div></section>
+    ${local.close && picked !== null ? `<div class="closeup" data-act="inspect"><img src="${art.portrait(picked)}" alt="핀을 꽂은 방의 가구"></div>` : ''}</main>`;
 }
 
 const TURNS = { 1: '시계 방향으로 한 칸', 2: '정반대', 3: '시계 반대 방향으로 한 칸' };
