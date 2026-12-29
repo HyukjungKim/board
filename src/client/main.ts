@@ -1,6 +1,7 @@
 import '@fontsource/gowun-batang/korean-700.css';
 import '@fontsource/gowun-batang/latin-700.css';
 import './style.css';
+import './wide.css';
 import { DEFAULT_DIFFICULTY, DIFFICULTIES, FINAL_DOOR, type Chapter, type Difficulty } from '../shared/config';
 import type { Dir, EventKind, GameView, Pulse } from '../shared/protocol';
 import { isLit } from './blink';

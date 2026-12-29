@@ -112,8 +112,8 @@ export class BoardScene implements Play {
       around(8, (_x, _z, a, i) => k.slab([[-0.035, 0], [0.035, 0], [0, i % 2 ? 0.12 : 0.2]], 0.014, i % 2 ? '#e0ae50' : '#fff0c8', [0, 0.046, 0], { turn: [-Math.PI / 2, 0, a], bevel: 0.003 }));
       k.ball(0.036, '#d5433a', [0, 0.06, 0], { finish: 'china', scale: [1, 0.6, 1] });
     });
-    // 판 아래로 뒤집힌 지붕이 매달려 있다.
-    k.lathe([[8.6, 0], [6.4, -2.4], [6.8, -2.6], [3.2, -5.6], [0, -7]], '#33285a', [0, -0.8, 0], { sides: 4, turn: [0, Math.PI / 4, 0], scale: [0.86, 1, 1.25], finish: 'cloth' });
+    // 판 아래로 뒤집힌 지붕이 매달려 있다. 넓은 화면에서는 판 옆으로 귀퉁이만 삐져나와 보여 뺀다.
+    if (innerWidth < 700 || innerHeight < 560) k.lathe([[8.6, 0], [6.4, -2.4], [6.8, -2.6], [3.2, -5.6], [0, -7]], '#33285a', [0, -0.8, 0], { sides: 4, turn: [0, Math.PI / 4, 0], scale: [0.86, 1, 1.25], finish: 'cloth' });
     this.scene.add(k.build());
   }
 

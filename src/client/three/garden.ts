@@ -223,10 +223,11 @@ export class GardenScene extends WalkScene {
   override update(time: number, dt: number, stage: Stage): void {
     super.update(time, dt, stage);
     flow(time);
-    // 화면 밖의 먼 방은 그리지 않는다.
+    // 화면 밖의 먼 방은 그리지 않는다. 폰보다 넓은 화면에는 옆으로 더 멀리까지 보인다.
+    const wide = innerWidth >= 700 && innerHeight >= 560;
     for (const { group } of this.nodes.values()) {
       const [dx, dz] = [group.position.x - this.base.x, group.position.z - this.base.z];
-      group.visible = Math.abs(dx) < CELL * 1.7 && dz < CELL * 1.7 && dz > -CELL * 2.7;
+      group.visible = wide || (Math.abs(dx) < CELL * 1.7 && dz < CELL * 1.7 && dz > -CELL * 2.7);
     }
     for (const [at, wet] of this.wets) {
       wet.level = damp(wet.level, wet.goal, 1.6, dt);

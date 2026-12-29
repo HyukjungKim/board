@@ -1,0 +1,384 @@
+/*
+ * 아이패드, 랩탑, 데스크탑에서만 덧입히는 배치.
+ * 폰 화면(style.css)이 기준이다. 이 파일의 규칙은 모두 아래 두 조건 안에만 두고,
+ * 화면을 만드는 코드도 바꾸지 않는다. 그래야 여기를 고쳐도 폰 화면은 그대로다.
+ *
+ *   한 줄 배치: 아이패드 세로처럼 넓지만 서 있는 화면. 폰과 같은 순서로 크게 놓는다.
+ *   두 칸 배치: 아이패드 가로, 랩탑, 데스크탑. 왼쪽은 게임판, 오른쪽은 상태와 버튼.
+ */
+
+/* 한 줄 배치 */
+@media (min-height: 560px) and (min-width: 700px) and (orientation: portrait), (min-height: 560px) and (min-width: 700px) and (max-width: 899.98px) {
+  :root { --side: max(40px, calc((100vw - 760px) / 2)); }
+  body { font-size: 19px; }
+  #app { max-width: none; padding-inline: var(--side); padding-bottom: max(28px, env(safe-area-inset-bottom)); }
+  h1 { font-size: 76px; }
+  h2 { font-size: 36px; }
+  h3 { font-size: 23px; }
+  h3 small { font-size: 16px; }
+  button { min-height: 60px; border-radius: 17px; }
+  button.quiet, button.quiet:active:not(:disabled) { min-height: 48px; font-size: 17px; }
+  .hint, .caption, .chase p, .difficulty legend, .difficulty p, .join label { font-size: 17px; }
+  .difficulty small, .chapters small { font-size: 14px; }
+  .notice, .banner { font-size: 18px; }
+
+  header { margin-inline: calc(-1 * var(--side)); padding-inline: var(--side); }
+  .status { min-height: 58px; }
+  .who { font-size: 21px; }
+  .heart { width: 32px; height: 32px; }
+  .hearts { gap: 5px; }
+  .track { height: 54px; }
+  .stalker { height: 52px; }
+  .runner { width: 38px; height: 44px; }
+  .chase b { font-size: 24px; }
+  .tabs button, .tabs button:active:not(:disabled) { min-height: 54px; }
+  .offline { margin-inline: calc(-1 * var(--side)); }
+  #toast { top: calc(190px + env(safe-area-inset-top)); width: 520px; font-size: 19px; }
+  #veil b { font-size: 21px; }
+  #veil span { font-size: 58px; }
+
+  /* 처음 화면 */
+  .mansion { width: calc(100% + 2 * var(--side)); margin-inline: calc(-1 * var(--side)); }
+  html:not(.flat) .home .viewport { width: auto; margin-inline: calc(-1 * var(--side)); }
+  html:not(.flat) .home-body { margin-inline: calc(-1 * var(--side)); padding: 30px max(var(--side), calc((100vw - 580px) / 2)) max(28px, env(safe-area-inset-bottom)); gap: 18px; border-radius: 40px 40px 0 0; }
+  .home h1 { margin-top: -66px; }
+  html:not(.flat) .home .lead { font-size: 19px; }
+  .join input { min-height: 60px; font-size: 26px; }
+
+  /* 기다리는 화면 */
+  .center, .briefing { width: min(100%, 580px); margin-inline: auto; gap: 20px; }
+  .slot.tall { height: 32dvh; }
+  .code { font-size: 120px; padding: 20px; }
+  .cast .slot { height: 30dvh; }
+  .briefing ul { padding: 24px 28px; gap: 14px; }
+  .briefing li { padding-left: 22px; }
+  .countdown { font-size: 80px; }
+  .countdown small { font-size: 32px; }
+  .gate-rules { padding: 20px 24px 20px 44px; gap: 8px; }
+
+  /* 걷기와 지도 */
+  html:not(.flat) :is(.walk, .chart) { margin-inline: calc(-1 * var(--side)); }
+  html:not(.flat) .dpad { grid-template-columns: repeat(3, 92px); grid-template-rows: repeat(2, 80px); gap: 9px; }
+  .dpad .art { width: 42px; height: 42px; }
+  .dpad .valve-button .enamel { width: 90px; height: 90px; border-width: 4px; }
+  .here-name { font-size: 20px; }
+  .here-name strong { font-size: 20px; }
+  .leaves { width: 520px; margin-top: 10px; border-radius: 20px; }
+  .leaves button, .leaves button:active:not(:disabled) { min-height: 54px; border-radius: 16px; }
+  .chart.lost .caption, html:not(.flat) .chart.lost .caption { min-height: 176px; gap: 24px; }
+  .chart.lost .caption img { width: 168px; height: 168px; }
+  .garden-chart .caption, html:not(.flat) .garden-chart .caption { min-height: 156px; gap: 24px; }
+  .garden-chart .caption :is(img, .enamel) { width: 148px; height: 148px; }
+
+  /* 잠긴 문 */
+  .puzzle { width: min(100%, 640px); margin-inline: auto; gap: 16px; }
+  .gears { gap: 16px; }
+  html:not(.flat) .gear-box { grid-template: 64px 1fr 64px / 64px 1fr 64px; min-height: min(290px, 21dvh); }
+  .gear-box button { min-height: 64px; padding: 16px; }
+  .gear-box :is(.d0, .d2) { width: 64px; }
+  .gear-box .metal { font-size: 17px; }
+  html:not(.flat) .lamps { gap: 14px; flex: none; }
+  html:not(.flat) .lamp-box { grid-template-rows: 34dvh auto; padding: 10px; }
+  .lenses { gap: 8px; }
+  .lenses button { font-size: 16px; padding-block: 10px 8px; }
+  .lens { width: 38px; height: 38px; }
+  .paper { padding: 28px 30px; }
+  .glyph-table { gap: 10px 26px; }
+  .glyph-table div { grid-template-columns: 78px 44px; gap: 28px; }
+  .glyph-table .glyph { height: 78px; }
+  .glyph-table .arrow { height: 44px; }
+  .rules { font-size: 18px; }
+  .signal-table div { grid-template-columns: 1fr 42px 60px; padding-block: 13px; }
+  .pulses i { height: 15px; border-radius: 8px; }
+  .pulses .short { width: 15px; }
+  .pulses .long { width: 51px; }
+  .paper .lens { width: 42px; height: 42px; }
+  .smudge { font-size: 16px; min-height: 42px; }
+  .notes { padding: 14px 22px; }
+  .notes div { font-size: 18px; }
+  .notes .glyph { width: 56px; height: 56px; }
+
+  /* 일기 */
+  .torn .notebook { padding: 24px 24px 28px 48px; }
+  .torn .notebook::before { left: 20px; width: 9px; }
+  .notebook h3 { font-size: 26px; margin-bottom: 14px; }
+  .torn ol, .scraps { gap: 9px; }
+  .scrap .sheet { min-height: 62px; font-size: 22px; }
+  .scrap.front .sheet { padding-right: 70px; }
+  .scrap.back .sheet { padding-left: 72px; }
+  .torn .notebook button, .torn .notebook button:active:not(:disabled), .scraps button, .scraps button:active:not(:disabled) { min-height: 62px; }
+  .gap { height: 62px; }
+  .notebook.whole p { font-size: 22px; line-height: 42px; }
+  .torn .notebook.whole { background: repeating-linear-gradient(#0000 0 41px, #5b7f9a33 41px 42px), radial-gradient(ellipse at 90% 100%, #6fa0a566, transparent 45%), linear-gradient(90deg, #d9c69a, #f4e8c8 9%, #f1e3bf); }
+  .book > h3 { font-size: 26px; }
+
+  /* 마지막 문 */
+  .timer { top: calc(64px + env(safe-area-inset-top)); }
+  header.solo ~ .timer { top: calc(126px + env(safe-area-inset-top)); }
+  .timer b { font-size: 54px; min-width: 96px; }
+  .bar { height: 15px; border-radius: 8px; }
+  .last { width: min(100%, 640px); margin-inline: auto; gap: 18px; flex: 1; justify-content: center; }
+  html:not(.flat) .clock { grid-template-columns: minmax(0, 1fr) 130px; }
+  html:not(.flat) .dial-box { width: min(100%, 40dvh); }
+  figure .slot { width: 126px; height: 126px; }
+  figcaption { font-size: 16px; }
+  .bell-table { gap: 9px; }
+  .bell-table div { grid-template-columns: 62px 1fr; }
+  .bell-table .wallpaper { height: 62px; }
+  .wall { gap: 24px; }
+  .wall .wallpaper { width: 140px; height: 140px; }
+  .bells .slot { height: 130px; }
+  .moth-table { gap: 12px 24px; }
+  .moth-table div { grid-template-columns: 80px 1fr; gap: 14px; }
+  .moth-table .moth { height: 80px; }
+  .slot.tanks-slot { height: 32dvh; }
+  .pipes { padding: 14px 28px; }
+  .pipes div { grid-template-columns: 70px 1fr 36px 1fr; padding-block: 6px; }
+  .pipes .mark { width: 64px; height: 64px; }
+  .pipes .arrow { height: 32px; }
+  .handles .slot { height: 180px; }
+
+  /* 끝난 뒤 */
+  .result { width: min(100%, 640px); margin-inline: auto; gap: 18px; }
+  .result .viewport { width: auto; margin-inline: calc((100vw - 640px) / -2); }
+  .result dl { padding: 8px 28px 12px; }
+  .result dt { font-size: 17px; }
+  .result dd { font-size: 22px; }
+}
+
+/* 두 칸 배치 */
+@media (min-height: 560px) and (min-width: 900px) and (orientation: landscape) {
+  :root {
+    /* 오른쪽 칸의 너비와, 게임판이 차지하는 왼쪽의 너비 */
+    --panel: clamp(330px, 29vw, 460px);
+    --edge: clamp(18px, 2vw, 36px);
+    --board: calc(100vw - var(--panel) - 2 * var(--edge));
+    --card: #1a1330e0;
+  }
+  #app { width: calc(var(--panel) + 2 * var(--edge)); max-width: none; margin: 0 0 0 auto; padding: var(--edge); padding-right: max(var(--edge), env(safe-area-inset-right)); }
+
+  /* 왼쪽 게임판 */
+  .viewport, main > .slot:is(.tall, .big) { position: fixed; left: 0; top: 0; width: var(--board); height: 100dvh; min-height: 0; margin: 0; }
+  /* 판의 가장자리가 화면 끝에 닿지 않게 한다. */
+  .home .viewport { top: 7dvh; height: 90dvh; }
+  .walk .viewport { top: 3dvh; height: 92dvh; }
+  .chart .viewport { top: 4dvh; height: 92dvh; }
+  .result .viewport, .result .garden-end { height: 100dvh; min-height: 0; }
+  main > .slot:is(.tall, .big) { left: var(--edge); top: 9dvh; width: calc(var(--board) - 2 * var(--edge)); height: 82dvh; }
+  .walk > .dark, .chart > .plan, .chart > .plan.garden, .result > .plan, .home > .mansion, .center > svg.landlord, .briefing > .portrait {
+    position: fixed; left: calc(var(--board) / 2); top: 50dvh; translate: -50% -50%; margin: 0; min-height: 0;
+    width: min(calc(var(--board) - 2 * var(--edge)), calc(100dvh - 2 * var(--edge))); height: auto; max-height: calc(100dvh - 2 * var(--edge));
+  }
+  .center > svg.landlord { width: auto; height: 70dvh; }
+  .briefing > .portrait { width: 50dvh; }
+
+  /* 오른쪽 위의 상태 */
+  header { position: relative; margin: 0 0 14px; padding: 6px 16px 14px; background: var(--card); border: 1.5px solid #9a6d34; border-radius: 20px; box-shadow: 0 12px 30px #0006; }
+  .offline { position: fixed; inset: 0 0 auto; margin: 0; }
+  .banner { padding: 16px; border-radius: 16px; }
+  #toast { left: calc(var(--board) / 2); top: 28px; }
+  #veil span { font-size: 60px; }
+  #veil b { font-size: 20px; }
+
+  /* 처음 화면 */
+  .home { justify-content: center; }
+  html:not(.flat) .home { min-height: 0; }
+  html:not(.flat) .home .viewport { min-height: 0; }
+  .home-body, html:not(.flat) .home-body { margin: 0; padding: clamp(18px, 3dvh, 32px) 24px 14px; background: linear-gradient(#2c2450f2, #1b1537f7); border: 0; border-radius: 26px; box-shadow: 0 0 0 3px var(--brass), 0 0 0 7px #1b1537, 0 0 0 8px #8f6430, 0 24px 60px #000a; }
+  .difficulty button { padding-inline: 2px; white-space: nowrap; }
+  .home h1 { margin-top: 0; font-size: clamp(46px, 4.1vw, 60px); }
+
+  /* 기다리는 화면 */
+  .briefing { padding-top: 0; }
+  .cast { position: fixed; left: 0; top: 14dvh; width: var(--board); padding: 0 6%; text-align: center; font-size: 20px; }
+  .cast .slot { height: 60dvh; }
+
+  /* 걷기 */
+  .walk, html:not(.flat) .walk { justify-content: flex-end; gap: 14px; margin: 0; }
+  html:not(.flat) .chart { margin: 0; }
+  .walk .viewport, .chart .viewport { cursor: pointer; }
+  .dpad, html:not(.flat) .dpad { grid-template-columns: repeat(3, 84px); grid-template-rows: repeat(2, 74px); gap: 8px; }
+  .dpad .art { width: 38px; height: 38px; }
+  .dpad .valve-button .enamel { width: 84px; height: 84px; border-width: 4px; }
+  .leaves { width: 100%; margin: 0 0 auto; }
+  .valve-state { font-size: 16px; }
+
+  /* 지도: 핀을 꽂은 방은 오른쪽에 크게 */
+  .chart { justify-content: flex-end; }
+  :is(.chart.lost, .garden-chart) .caption, html:not(.flat) :is(.chart.lost, .garden-chart) .caption { width: 100%; min-height: 0; margin-block: auto; flex-wrap: wrap; font-size: 17px; }
+  .garden-chart .leaves { margin-bottom: 0; }
+  .caption span:not(.enamel) { width: 100%; }
+  .chart.lost .caption img { width: min(280px, 40dvh); height: min(280px, 40dvh); }
+  .garden-chart .caption :is(img, .enamel) { width: min(190px, 44%); height: auto; aspect-ratio: 1; }
+
+  /* 잠긴 문: 만지거나 읽는 것은 왼쪽, 설명과 손잡이는 오른쪽 */
+  .puzzle { padding: 0; gap: 14px; }
+  .puzzle > :is(.gears, .lamps, .notebook, .paper:not(.notes)), .last > :is(.belfry, .clock, .hands) { position: fixed; left: calc(var(--board) / 2); top: 50dvh; translate: -50% -50%; margin: 0; }
+  .puzzle > .gears { width: min(calc(var(--board) - 2 * var(--edge)), 104dvh); gap: 2dvh; }
+  .gear-box, html:not(.flat) .gear-box { grid-template: 64px 1fr 64px / 64px 1fr 64px; min-height: 44dvh; }
+  .gear-box button { min-height: 64px; padding: 16px; }
+  .gear-box :is(.d0, .d2) { width: 64px; }
+  .gear-box .metal { left: 16px; top: 12px; font-size: 18px; }
+  .gear-box .gear { width: min(24dvh, 100%); height: auto; }
+  .puzzle > .lamps, html:not(.flat) .puzzle > .lamps { width: min(calc(var(--board) - 2 * var(--edge)), 120dvh); grid-template-columns: repeat(3, 1fr); gap: 16px; }
+  .lamp-box, html:not(.flat) .lamp-box { grid-template: minmax(0, 52dvh) auto / 1fr; padding: 14px; }
+  .lamp { height: 40dvh; }
+  .lenses, html:not(.flat) .lenses { grid-template-columns: 1fr 1fr; gap: 8px; }
+  .lenses button { font-size: 16px; padding-block: 10px 8px; }
+  .lens { width: 36px; height: 36px; }
+  .puzzle > :is(.paper:not(.notes), .notebook) { width: min(calc(var(--board) - 4 * var(--edge)), 660px); max-height: calc(100dvh - 2 * var(--edge) - 18px); overflow: auto; }
+  .puzzle > .paper:not(.notes) { padding: clamp(18px, 3.4dvh, 34px) 34px; }
+  .paper:not(.notes) .glyph-table { gap: 1dvh 30px; }
+  .glyph-table div { grid-template-columns: min(9dvh, 84px) 46px; gap: 30px; }
+  .glyph-table .glyph { height: min(9dvh, 84px); }
+  .glyph-table .arrow { height: 46px; }
+  .puzzle .rules { font-size: 17px; }
+  .signal-table div { grid-template-columns: 1fr 42px 60px; padding-block: 1.5dvh; font-size: 18px; }
+  .signal-table .pulses { gap: 12px; }
+  .signal-table .pulses i { height: 15px; border-radius: 8px; }
+  .signal-table .pulses .short { width: 15px; }
+  .signal-table .pulses .long { width: 51px; }
+
+  /* 일기 */
+  .puzzle > .notebook { padding: 3dvh 30px 3.4dvh 56px; }
+  .torn .notebook::before { left: 24px; width: 9px; }
+  .notebook h3 { font-size: 26px; margin-bottom: 1.6dvh; }
+  .notebook .scrap .sheet { min-height: min(9dvh, 66px); font-size: 22px; }
+  .notebook .scrap.front .sheet { padding-right: 72px; }
+  .notebook .scrap.back .sheet { padding-left: 74px; }
+  .torn .notebook button, .torn .notebook button:active:not(:disabled) { min-height: min(9dvh, 66px); }
+  .gap { height: min(9dvh, 66px); }
+  .torn ol { gap: 1.1dvh; }
+  .puzzle > .notebook.whole p { font-size: 21px; line-height: 36px; }
+  .puzzle > .notebook.whole { background: repeating-linear-gradient(#0000 0 35px, #5b7f9a33 35px 36px), radial-gradient(ellipse at 90% 100%, #6fa0a566, transparent 45%), linear-gradient(90deg, #d9c69a, #f4e8c8 9%, #f1e3bf); }
+
+  /* 마지막 문 */
+  .timer, header.solo ~ .timer { position: relative; top: 0; padding: 4px 4px 16px; background: none; }
+  .timer b { font-size: 56px; min-width: 96px; }
+  .bar { height: 14px; border-radius: 7px; }
+  .last { flex: 1; justify-content: center; gap: 16px; }
+  .last > .clock, html:not(.flat) .last > .clock { top: calc(50dvh - 48px); width: min(calc(var(--board) - 2 * var(--edge)), 104dvh); grid-template-columns: minmax(0, 1fr) min(20dvh, 24%); gap: 3dvh; }
+  .dial-box, html:not(.flat) .dial-box { width: min(100%, 76dvh); justify-self: end; }
+  figure .slot, figure .art { width: 100%; height: auto; aspect-ratio: 1; }
+  figcaption { font-size: 16px; }
+  .last > .hands { top: auto; bottom: calc(var(--edge) + env(safe-area-inset-bottom)); translate: -50% 0; width: min(calc(var(--board) - 2 * var(--edge)), 560px); }
+  .last > .belfry { width: min(calc(var(--board) - 2 * var(--edge)), 110dvh); gap: 5dvh; justify-items: center; }
+  .wall { gap: 26px; font-size: 20px; }
+  .wall .wallpaper { width: 24dvh; height: 24dvh; }
+  .bells { width: 100%; gap: 14px; }
+  .bells .slot { height: 32dvh; }
+  .bells .art { width: 16dvh; height: 16dvh; }
+  .bells span { font-size: 20px; }
+  .last > .paper { margin-inline: 9px; }
+
+  /* 마지막 수문: 수조와 손잡이는 왼쪽, 손잡이 표는 오른쪽 */
+  .slot.tanks-slot, .my-tanks > svg.tanks { position: fixed; left: 0; top: 3dvh; width: var(--board); height: 52dvh; min-height: 0; }
+  .handles { position: fixed; left: 0; bottom: 4dvh; width: var(--board); margin: 0; padding: 0 var(--edge); }
+  .handles > div { width: min(100%, 760px); margin: 0 auto; }
+  .handles .slot { height: 31dvh; }
+  .handles h3 { font-size: 21px; }
+  .my-tanks { gap: 14px; }
+  .my-tanks .hint { font-size: 17px; }
+  .last.sluice > .solved:first-child { margin: 0; }
+
+  /* 끝난 뒤 */
+  .result { margin-block: auto; padding: 22px 18px 10px; background: #1a1330d9; border: 1.5px solid #9a6d34; border-radius: 22px; }
+  .result dl { background: none; border: 0; padding: 0 4px; }
+  .book .notebook { margin-inline: 8px; }
+}
+
+/* 낮은 랩탑 화면: 읽을 것이 한눈에 들어오게 촘촘히 */
+@media (min-height: 560px) and (max-height: 700px) and (min-width: 900px) and (orientation: landscape) {
+  .signal-table div { padding-block: 5px; font-size: 16px; }
+  .paper .lens { width: 30px; height: 30px; }
+  .puzzle > .paper:not(.notes) { padding-block: 16px; }
+  .puzzle .rules { font-size: 15px; padding-block: 6px; }
+  .briefing { gap: 6px; font-size: 15px; }
+  .briefing ul { gap: 5px; padding: 10px 14px; margin: 0; }
+  .briefing h2 { font-size: 24px; }
+  .center { gap: 8px; }
+  .countdown { font-size: 44px; }
+  .gate-rules { gap: 3px; padding-block: 10px; font-size: 15px; }
+  .result { padding-top: 14px; gap: 8px; }
+}
+
+/* 큰 데스크탑 모니터: 멀리서도 읽히게 글과 버튼을 키운다 */
+@media (min-height: 860px) and (min-width: 1500px) and (orientation: landscape) {
+  :root { --panel: clamp(480px, 28vw, 600px); }
+  body { font-size: 20px; }
+  h2 { font-size: 36px; }
+  h3 { font-size: 23px; }
+  h3 small { font-size: 17px; }
+  button { min-height: 60px; }
+  button.quiet, button.quiet:active:not(:disabled) { min-height: 48px; font-size: 17px; }
+  .hint, .chase p, .difficulty legend, .difficulty p, .join label, html:not(.flat) .home .lead { font-size: 18px; }
+  .difficulty small, .chapters small { font-size: 15px; }
+  .home-body, html:not(.flat) .home-body { padding: 34px 34px 20px; gap: 18px; }
+  .home h1 { font-size: 78px; }
+  .join input { min-height: 60px; font-size: 26px; }
+  header { padding: 10px 24px 20px; }
+  .who { font-size: 21px; }
+  .heart { width: 32px; height: 32px; }
+  .track { height: 54px; }
+  .stalker { height: 52px; }
+  .runner { width: 38px; height: 44px; }
+  .chase b { font-size: 24px; }
+  .code { font-size: 120px; }
+  .briefing ul { padding: 22px 26px; gap: 14px; }
+  .countdown { font-size: 78px; }
+  .countdown small { font-size: 30px; }
+  .gate-rules { padding: 20px 24px 20px 42px; }
+  .dpad, html:not(.flat) .dpad { grid-template-columns: repeat(3, 108px); grid-template-rows: repeat(2, 94px); gap: 10px; }
+  .dpad .art { width: 48px; height: 48px; }
+  .dpad .valve-button .enamel { width: 106px; height: 106px; }
+  .valve-state, .here-name, :is(.chart.lost, .garden-chart) .caption, html:not(.flat) :is(.chart.lost, .garden-chart) .caption { font-size: 20px; }
+  .chart.lost .caption img { width: min(400px, 44dvh); height: min(400px, 44dvh); }
+  .garden-chart .caption :is(img, .enamel) { width: 46%; }
+  .puzzle > :is(.paper:not(.notes), .notebook) { width: min(calc(var(--board) - 4 * var(--edge)), 860px); }
+  .glyph-table div { grid-template-columns: 108px 58px; }
+  .glyph-table .glyph { height: 108px; }
+  .glyph-table .arrow { height: 58px; }
+  .signal-table div { font-size: 22px; grid-template-columns: 1fr 52px 80px; padding-block: 2dvh; }
+  .paper .lens { width: 48px; height: 48px; }
+  .lenses button { font-size: 20px; }
+  .lenses .lens { width: 44px; height: 44px; }
+  .puzzle .rules { font-size: 21px; }
+  .smudge { font-size: 18px; min-height: 44px; }
+  .notes { padding: 18px 24px; }
+  .notes div { font-size: 19px; }
+  .notes .glyph { width: 60px; height: 60px; }
+  .notebook .scrap .sheet { min-height: 78px; font-size: 27px; }
+  .torn .notebook button, .torn .notebook button:active:not(:disabled) { min-height: 78px; }
+  .gap { height: 78px; }
+  .notebook h3 { font-size: 32px; }
+  .puzzle > .notebook.whole p { font-size: 26px; line-height: 48px; }
+  .puzzle > .notebook.whole { background: repeating-linear-gradient(#0000 0 47px, #5b7f9a33 47px 48px), radial-gradient(ellipse at 90% 100%, #6fa0a566, transparent 45%), linear-gradient(90deg, #d9c69a, #f4e8c8 9%, #f1e3bf); }
+  .scraps .scrap .sheet { min-height: 60px; font-size: 21px; }
+  .scraps { gap: 10px; }
+  .timer b { font-size: 76px; min-width: 130px; }
+  .last > .hands { width: 760px; }
+  .last > .clock, html:not(.flat) .last > .clock { top: calc(50dvh - 56px); }
+  .bell-table { gap: 10px; }
+  .bell-table div { grid-template-columns: 64px 1fr; }
+  .bell-table .wallpaper { height: 64px; }
+  .moth-table div { grid-template-columns: 82px 1fr; gap: 12px; }
+  .moth-table .moth { height: 82px; }
+  figcaption, .bells span { font-size: 22px; }
+  .wall { font-size: 26px; }
+  .pipes div { grid-template-columns: 76px 1fr 36px 1fr; padding-block: 8px; }
+  .pipes .mark { width: 72px; height: 72px; }
+  .pipes .arrow { height: 34px; }
+  .handles > div { width: min(100%, 1100px); }
+  .handles h3 { font-size: 26px; }
+  .result { padding: 32px 28px 18px; gap: 18px; }
+  .result dt { font-size: 17px; }
+  .result dd { font-size: 23px; }
+  .notebook.whole p { font-size: 20px; }
+  #toast { width: 620px; font-size: 21px; padding: 18px 24px; }
+}
+
+/* 마우스로 누를 때 */
+@media (min-height: 560px) and (min-width: 700px) and (hover: hover) {
+  button:not(:disabled, .quiet):hover { filter: brightness(1.13); }
+  button.quiet:hover { color: #fff; }
+}

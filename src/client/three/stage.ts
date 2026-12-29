@@ -22,6 +22,7 @@ export interface Play {
 }
 
 const Y = new THREE.Vector3(0, 1, 0);
+const MOST_PIXELS = 6_000_000;
 
 /**
  * 화면 전체를 덮는 캔버스 하나. DOM의 .viewport 자리에 장면의 초점을 맞추고,
@@ -105,7 +106,8 @@ export class Stage {
   }
 
   private resize(): void {
-    this.renderer.setPixelRatio(this.ratio);
+    // 큰 모니터에서도 한 번에 그리는 점이 너무 많아지지 않게 한다. 폰은 이 한도에 닿지 않는다.
+    this.renderer.setPixelRatio(Math.min(this.ratio, Math.max(1, Math.sqrt(MOST_PIXELS / (innerWidth * innerHeight)))));
     this.renderer.setSize(innerWidth, innerHeight, false);
     this.snap = true;
   }
