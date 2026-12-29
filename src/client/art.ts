@@ -5,7 +5,7 @@ const svg = (body: string, cls = '', label = '') =>
   `<svg viewBox="0 0 48 48" class="art ${cls}" ${label ? `role="img" aria-label="${label}"` : 'aria-hidden="true"'}>${body}</svg>`;
 
 export const LANDMARKS: { name: string; body: string }[] = [
-  { name: '괘종시계', body: '<path d="M15 44V12l9-8 9 8v32z"/><circle cx="24" cy="17" r="5.5"/><path d="M24 14v3l2 2M24 26v8"/><circle class="f" cx="24" cy="36" r="2.6"/>' },
+  { name: '괘종시계', body: '<path d="M15 44V12l9-8 9 8v32z"/><circle cx="24" cy="18" r="7"/><path d="M24 13v5h4M24 28v6"/><circle class="f" cx="24" cy="36" r="2.6"/>' },
   { name: '금 간 거울', body: '<ellipse cx="24" cy="21" rx="12" ry="17"/><path d="M24 38v6M15 44h18M19 8l6 10-5 5 7 12M25 18l8-4"/>' },
   { name: '축음기', body: '<path d="M10 32h26v11H10z"/><path d="M26 32c0-8-4-10-9-13"/><path class="f" d="M20 21 6 20C5 11 12 4 21 5z"/><path d="M36 37h5v-5"/>' },
   { name: '빈 새장', body: '<path d="M11 41V22a13 13 0 0 1 26 0v19zM18 41V12M24 41V9M30 41V12M11 28h26"/><circle cx="24" cy="6" r="2.6"/>' },
@@ -15,7 +15,7 @@ export const LANDMARKS: { name: string; body: string }[] = [
   { name: '우산꽂이', body: '<path class="f" d="M14 26h20l-3 18H17z"/><path d="M19 26 14 6M24 26V8c0-5 7-5 7 0M29 26l6-16M11 8l5-3"/>' },
   { name: '피아노', body: '<path d="M6 12h36v30H6zM6 26h36M10 42V33M38 42V33"/><path class="f" d="M6 26h36v6H6z"/><path d="M14 26v3M20 26v3M28 26v3M34 26v3M17 17h14"/>' },
   { name: '지구본', body: '<circle cx="23" cy="19" r="13"/><path d="M12 5c-12 16 3 34 21 26M23 34v8M14 43h18"/><path class="f" d="M17 11c6-3 8 1 5 5s2 6-3 8-8-8-2-13zM29 20c4 0 4 5 1 7s-4-6-1-7z"/>' },
-  { name: '인형의 집', body: '<path d="M7 21 24 5l17 16M11 18v25h26V18M11 30h26M24 18v25"/><path class="f" d="M15 22h5v5h-5zM28 34h5v9h-5z"/>' },
+  { name: '인형의 집', body: '<path d="M7 21 24 5l17 16M11 18v25h26V18M11 30h26M24 18v25"/><path d="M33 13V5h5v12"/><path class="f" d="M15 22h5v5h-5zM28 34h5v9h-5z"/>' },
   { name: '선인장', body: '<path d="M20 32V13c0-7 8-7 8 0v19M20 25h-4c-4 0-5-3-5-8M28 22h4c4 0 5-3 5-7"/><path class="f" d="M14 32h20l-3 12H17z"/><path d="M24 14v3M24 22v3"/>' },
   { name: '기사 투구', body: '<path d="M12 42V22C12 4 36 4 36 22v20l-8-4h-8z"/><path class="f" d="M13 21h22v5H13z"/><path d="M24 26v12M18 31v4M30 31v4M24 9c4-8 11-5 12-1"/>' },
   { name: '망원경', body: '<path class="f" d="m7 23 24-14 5 8-24 14z"/><path d="m31 7 8 12M23 25v6M23 30 13 44M23 30l10 14M23 30v14"/>' },
@@ -23,7 +23,23 @@ export const LANDMARKS: { name: string; body: string }[] = [
   { name: '재봉틀', body: '<path d="M6 38h36v5H6zM34 38V13H12v10M12 13c0-4 4-5 8-5h14v5M12 23v12M9 23h6"/><circle class="f" cx="38" cy="19" r="5"/>' },
 ];
 
-export const landmark = (id: number) => svg(LANDMARKS[id].body, 'landmark', LANDMARKS[id].name);
+/** 한 군데만 다른 쌍둥이 가구. [원래 그림의 조각, 바꿔 넣을 조각] */
+const TWINS: Record<number, [string, string]> = {
+  0: ['v5h4M', 'v5h-4M'],
+  3: ['<circle cx="24" cy="6"', '<path class="f" d="M17 33c0-6 8-8 10-3l5 1-5 2c-1 5-9 5-10 0z"/><circle cx="24" cy="6"'],
+  4: ['zM24 5c3 4 3 10 0 10s-3-6 0-10z', 'z'],
+  7: ['M29 26l6-16', ''],
+  10: ['<path d="M33 13V5h5v12"/>', ''],
+  11: ['M28 22h4c4 0 5-3 5-7', ''],
+  12: ['M24 9c4-8 11-5 12-1', ''],
+  14: ['<path class="f" d="M17 32', '<path class="f" d="M18 17c3-3 7-3 9 0-2 3-6 3-9 0zM27 17l4-3v6z"/><path class="f" d="M17 32'],
+};
+export const furniture = (id: number) => {
+  const base = LANDMARKS[id % 16];
+  return id < 16 ? base : { name: base.name, body: base.body.replace(...TWINS[id - 16]) };
+};
+/** 이름 없이 그림만. 닮은 가구는 이름만으로 가려낼 수 없다. */
+export const furnitureArt = (id: number) => svg(furniture(id).body, 'landmark');
 
 /** 일부러 서로 닮게 만든 태엽 문양. 이름은 없다. 말로 설명해야 한다. */
 export const GLYPH_BODIES = [
@@ -138,4 +154,14 @@ export function mansion(): string {
   <path class="door" d="M181 28h28v40a14 14 0 0 1-28 0z"/><circle class="lit" cx="203" cy="50" r="2"/>
   <path class="smoke" d="M143 228c-7 12 8 16 1 28s6 14 2 24M256 218c6 10-7 15 0 26s-5 13-1 20"/>
   </svg>`;
+}
+
+/** 지나온 길을 이어진 토막으로 나눈다. */
+export function trailParts(cells: number[], cols: number): number[][] {
+  const parts: number[][] = [];
+  cells.forEach((cell, i) => {
+    if (i && [1, cols].includes(Math.abs(cell - cells[i - 1]))) parts[parts.length - 1].push(cell);
+    else parts.push([cell]);
+  });
+  return parts;
 }

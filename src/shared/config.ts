@@ -6,7 +6,7 @@ export type Difficulty = 'Easy' | 'Normal' | 'Hard';
 export interface DifficultyConfig {
   /** 두 사람이 함께 쓰는 하트 */
   hearts: number;
-  /** 구역마다 주는 여유 턴. 추격자의 거리 = 최소로 필요한 턴 + 여유 턴 */
+  /** 구역마다 주는 여유 턴. 추격자의 거리 = 위치를 찾고 돌아가는 데까지 필요한 턴 + 여유 턴 */
   slackTurns: number;
   /** 구역마다 놓는 함정 수 */
   trapsPerSection: number;
@@ -14,10 +14,18 @@ export interface DifficultyConfig {
   landmarksPerSection: number;
   /** 아낀 1턴이 마지막 문에서 몇 초가 되는지 */
   secondsPerSavedTurn: number;
-  /** 안내 담당에게 말의 위치를 계속 보여줄지 */
+  /** 안내 담당에게 말의 위치를 계속 보여줄지. false면 구역마다 아무도 모르는 방에서 시작한다. */
   guideSeesPosition: boolean;
   /** 두 사람의 지도를 180도 뒤집을지 */
   flippedView: boolean;
+  /** 구역마다 넣는 닮은 가구 쌍의 수. 1 이상이면 가구 이름도 알려 주지 않는다. */
+  twinPairs: number;
+  /** 구역마다 무너져 있는 통로 수. 지도에는 없고, 바로 앞에 선 이동 담당에게만 보인다. */
+  rubblePerSection: number;
+  /** 미로에 추가로 뚫는 통로 수 (갈림길이 늘어난다) */
+  extraPassages: number;
+  /** 해독서에서 얼룩진 줄 수. 메울 단서는 장치를 보는 사람에게 있다. */
+  smudges: number;
   /** 해독서의 예외 규칙 수 (0~2) */
   decoderRules: 0 | 1 | 2;
   /** 마지막 문에서 종을 울리는 횟수 */
@@ -32,28 +40,40 @@ export const DIFFICULTIES: Record<Difficulty, DifficultyConfig> = {
     landmarksPerSection: 5,
     secondsPerSavedTurn: 3,
     guideSeesPosition: true,
+    twinPairs: 0,
+    rubblePerSection: 0,
+    extraPassages: 4,
+    smudges: 0,
     flippedView: false,
     decoderRules: 0,
     bellRounds: 1,
   },
   Normal: {
     hearts: 3,
-    slackTurns: 6,
+    slackTurns: 8,
     trapsPerSection: 3,
     landmarksPerSection: 5,
     secondsPerSavedTurn: 2,
     guideSeesPosition: false,
+    twinPairs: 2,
+    rubblePerSection: 1,
+    extraPassages: 7,
+    smudges: 0,
     flippedView: false,
     decoderRules: 1,
     bellRounds: 2,
   },
   Hard: {
     hearts: 2,
-    slackTurns: 3,
+    slackTurns: 5,
     trapsPerSection: 4,
     landmarksPerSection: 5,
     secondsPerSavedTurn: 2,
     guideSeesPosition: false,
+    twinPairs: 2,
+    rubblePerSection: 2,
+    extraPassages: 8,
+    smudges: 2,
     flippedView: true,
     decoderRules: 2,
     bellRounds: 3,
@@ -69,8 +89,10 @@ export const MAP = {
   /** 구역마다 안전한 최단 경로의 길이 범위 */
   minSafePath: 5,
   maxSafePath: 11,
-  /** 미로에 추가로 뚫는 통로 수 (갈림길이 늘어난다) */
-  extraPassages: 4,
+  /** 위치를 모르고 시작할 때, 처음 본 모습과 똑같은 방이 구역에 적어도 이만큼 있다 */
+  minLookalikeRooms: 3,
+  /** 위치를 찾고, 막힌 길을 돌아 문까지 가는 걸음의 상한 */
+  maxGuidedSteps: 18,
   /** 안전한 길 바로 옆에 붙어 있어야 하는 함정 수 */
   minTrapsBesidePath: 1,
   /** 어느 방에서든 이 걸음 안에 가구가 있다 */

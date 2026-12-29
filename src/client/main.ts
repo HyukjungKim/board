@@ -1,7 +1,7 @@
 import '@fontsource/gowun-batang/korean-700.css';
 import '@fontsource/gowun-batang/latin-700.css';
 import './style.css';
-import { DEFAULT_DIFFICULTY, FINAL_DOOR, type Difficulty } from '../shared/config';
+import { DEFAULT_DIFFICULTY, DIFFICULTIES, FINAL_DOOR, type Difficulty } from '../shared/config';
 import type { Dir, EventKind, GameView, Pulse } from '../shared/protocol';
 import { isLit } from './blink';
 import { connect, currentRoom, forgetCurrent, forgetLast, isSolo, lastRoom, markSolo, remember, soloSeats, type Link, type LinkState } from './net';
@@ -125,7 +125,8 @@ function onView(from: Desk, next: GameView): void {
     const { kind } = next.event;
     heard = kind;
     const bad = kind !== 'door' && kind !== 'halfDone';
-    toast(TOASTS[kind], bad);
+    const lostAgain = kind === 'door' && !DIFFICULTIES[next.difficulty].guideSeesPosition;
+    toast(lostAgain ? '문이 열렸다! 그런데 문 너머는 엉뚱한 방이다.' : TOASTS[kind], bad);
     if (bad) navigator.vibrate?.(kind === 'wrong' || kind === 'finalWrong' ? 80 : [120, 60, 180]);
   }
   if (before?.phase === 'explore' && next.gap !== before.gap && next.role === 'mover' && !heard) sound.play.step();
@@ -246,7 +247,7 @@ function pin(cell: number): void {
 if (world) {
   world.onMove = move;
   world.onCell = (cell) => {
-    if (view?.map && !view.map.live) pin(cell);
+    if (view?.map?.marker === null) pin(cell);
   };
 }
 

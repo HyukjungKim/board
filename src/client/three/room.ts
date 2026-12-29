@@ -245,6 +245,15 @@ export function addRoom(k: Kit, theme: Theme, at: [number, number, number], shap
   });
 }
 
+/** 무너져 막힌 통로: 돌무더기와 부러진 널빤지 */
+export function addRubble(k: Kit, at: [number, number, number], sideways: boolean, scale = 1): void {
+  k.group({ at, scale, turn: [0, sideways ? Math.PI / 2 : 0, 0] }, () => {
+    const stones: [number, number, number, number][] = [[-0.24, 0.12, 0.02, 0.27], [0.05, 0.13, 0.1, 0.3], [0.27, 0.1, -0.02, 0.24], [-0.1, 0.33, 0, 0.25], [0.16, 0.34, 0.03, 0.22], [0.02, 0.5, 0, 0.18]];
+    stones.forEach(([x, y, z, s], i) => k.box([s, s * 0.8, s], ['#9a8f9e', '#7d7386', '#b0a5ac'][i % 3], [x, y, z], { turn: [i * 0.7, i * 1.3, i * 0.5], r: 0.04 }));
+    k.box([0.86, 0.09, 0.05], '#a8663a', [0, 0.4, 0.2], { turn: [0, 0, 0.5] }).box([0.82, 0.09, 0.05], '#8a4f2c', [0, 0.38, 0.24], { turn: [0, 0, -0.42] });
+  });
+}
+
 function decorate(k: Kit, theme: Theme, rnd: () => number, z: number, h: number): void {
   const pick = rnd();
   const y = h * 0.64;

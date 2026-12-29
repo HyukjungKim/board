@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { DIFFICULTIES, FINAL_DOOR } from '../../src/shared/config';
 import type { Dir } from '../../src/shared/protocol';
 import { act, createGame, expire, setPaused, type GameState } from '../../src/game/engine';
-import { DIRS, neighbor } from '../../src/game/map';
+import { DIRS, neighbor, openExits } from '../../src/game/map';
 import { solveClock, solveGears } from '../../src/game/puzzles';
 import { toMansionDir, viewFor } from '../../src/game/view';
 import { bothReady, LEVELS, must, NOW, openDoor, safeDir, solveFinal, started, toFinal, walk } from './helpers';
@@ -14,7 +14,7 @@ const see = (g: GameState, seat: 0 | 1, now = NOW) => viewFor(g, seat, presence,
 function besideTrap(g: GameState): { g: GameState; dir: Dir } {
   g = structuredClone(g);
   const trap = g.map.traps[0];
-  const back = DIRS.find((d) => g.map.exits[trap] & (1 << d) && !g.map.traps.includes(neighbor(trap, d)))!;
+  const back = DIRS.find((d) => openExits(g.map)[trap] & (1 << d) && !g.map.traps.includes(neighbor(trap, d)))!;
   g.pos = neighbor(trap, back);
   return { g, dir: ((back + 2) % 4) as Dir };
 }
@@ -49,6 +49,32 @@ describe('추격자', () => {
     const pulled = must(g, 0, { t: 'lever' });
     expect(pulled.phase).toBe('door');
     expect(pulled.event?.kind).toBe('wrong');
+  });
+});
+
+describe('위치 찾기와 무너진 통로', () => {
+  it('무너진 통로는 지나갈 수 없고, 턴도 쓰지 않으며, 그 방에 선 이동 담당에게만 보인다', () => {
+    const g = started('Normal', 5);
+    g.pos = g.map.rubble.findIndex((b) => b > 0);
+    g.visited = [g.pos];
+    const dir = DIRS.find((d) => g.map.rubble[g.pos] & (1 << d))!;
+    expect(act(g, 0, { t: 'move', dir }, NOW, 1)).toBeNull();
+    const here = see(g, 0).rooms![0];
+    expect(here.blocked).toContain(dir);
+    expect(here.exits).not.toContain(dir);
+    expect(see(g, 1).map!.exits[g.pos] & (1 << dir)).toBeTruthy();
+  });
+  it('구역마다 닮은 가구가 두 쌍 있다', () => {
+    const { map } = started('Normal', 5);
+    for (let s = 0; s < 3; s++) {
+      const ids = map.landmarks.slice(s * 18, s * 18 + 18).filter((l) => l !== null);
+      expect(ids.filter((id) => ids.includes(id + 16)).length).toBe(2);
+    }
+  });
+  it('Easy에서는 문 바로 너머에서 시작하고 위치가 보인다', () => {
+    const g = openDoor(walk(started('Easy', 5)));
+    expect(g.pos).toBe(g.map.doors[0] + 6);
+    expect(see(g, 1).map!.marker).toBe(g.pos);
   });
 });
 
@@ -139,7 +165,8 @@ describe('비밀 정보', () => {
           for (const word of ['seed', 'token', 'moverSeat', '"pos"', 'trail']) expect(text).not.toContain(word);
         }
         expect(JSON.stringify(mover)).not.toContain('traps');
-        if (g.phase === 'explore' && level !== 'Easy') expect(guide.map!.marker).toBe(g.map.entries[g.section]);
+        expect(JSON.stringify(guide)).not.toMatch(/entries|rubble|blocked|detours/);
+        if (g.phase === 'explore') expect(guide.map!.marker).toBe(level === 'Easy' ? g.pos : null);
         if (g.phase === 'door') {
           const [device, decoder] = g.section === 0 ? [mover, guide] : [guide, mover];
           expect(device.puzzle!.side).toBe('device');

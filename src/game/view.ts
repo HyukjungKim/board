@@ -1,7 +1,7 @@
 import { DIFFICULTIES, RANKS } from '../shared/config';
 import type { Dir, FinalView, FullMap, GameResult, GameView, PuzzleView, RoomCell, Seat } from '../shared/protocol';
 import { deviceRole, roleOf, type GameState } from './engine';
-import { DIRS } from './map';
+import { DIRS, openExits } from './map';
 
 export interface Presence {
   code: string;
@@ -19,21 +19,25 @@ function moverRooms(state: GameState): RoomCell[] {
   const { map, pos, section } = state;
   const { cols } = map;
   const size = map.exits.length / map.entries.length;
+  const open = openExits(map);
+  const dirsOf = (bits: number) => DIRS.filter((dir) => bits & (1 << dir)).map((dir) => toMansionDir(state, dir)).sort();
   const sign = DIFFICULTIES[state.difficulty].flippedView ? -1 : 1;
   return state.visited
     .filter((cell) => Math.floor(cell / size) === section)
     .map((cell) => ({
       dx: sign * ((cell % cols) - (pos % cols)) + 0,
       dy: sign * (Math.floor(cell / cols) - Math.floor(pos / cols)) + 0,
-      exits: DIRS.filter((dir) => map.exits[cell] & (1 << dir)).map((dir) => toMansionDir(state, dir)).sort(),
+      exits: dirsOf(open[cell]),
+      blocked: dirsOf(map.rubble[cell]),
       landmark: map.landmarks[cell],
       sprung: state.sprung.includes(cell),
     }));
 }
 
+/** 안내 담당이 보는 지도. 말이 출발한 방과 무너진 통로는 넣지 않는다. */
 function fullMap(state: GameState): FullMap {
-  const { cols, rows, exits, landmarks, traps, entries, doors } = state.map;
-  return { cols, rows, exits, landmarks, traps, sprung: state.sprung, entries, doors };
+  const { cols, rows, exits, landmarks, traps, doors } = state.map;
+  return { cols, rows, exits, landmarks, traps, sprung: state.sprung, doors };
 }
 
 function puzzleView(state: GameState, seat: Seat): PuzzleView {
@@ -75,7 +79,7 @@ function result(state: GameState): GameResult {
     savedTurns: state.savedTurns,
     bonusSeconds: state.bonusSeconds,
     finalSecondsLeft: Math.floor(state.timer.remainingMs / 1000),
-    map: fullMap(state),
+    map: { ...fullMap(state), rubble: state.map.rubble },
     trail: state.trail,
   };
 }
@@ -109,8 +113,7 @@ export function viewFor(state: GameState, seat: Seat, presence: Presence, now: n
     else {
       view.map = {
         ...fullMap(state),
-        marker: settings.guideSeesPosition ? state.pos : state.marker,
-        live: settings.guideSeesPosition,
+        marker: settings.guideSeesPosition ? state.pos : null,
       };
     }
   }

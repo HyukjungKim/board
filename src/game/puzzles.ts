@@ -5,8 +5,10 @@ import type {
   Dir,
   GearDecoder,
   GearDevice,
+  GearNote,
   LampDecoder,
   LampDevice,
+  LampNote,
   Pulse,
   Side,
 } from '../shared/protocol';
@@ -46,11 +48,21 @@ export function makeGears(rng: Rng, config: DifficultyConfig): GearPuzzle {
   const glyphs = sample(rng, GLYPHS, 4);
   const metals = glyphs.map(() => int(rng, METALS));
   const dirs = balanced(rng, 4, GLYPHS);
+  const table = shuffle(rng, range(GLYPHS)).map((glyph, i) => ({ glyph, dir: dirs[i] as Dir | null }));
+  // 꼭 필요한 줄을 얼룩으로 가리고, 이 문에 쓰이지 않는 다른 줄에서 거꾸로 찾아가게 한다.
+  const others = shuffle(rng, table.filter((row) => !glyphs.includes(row.glyph)));
+  const notes = shuffle(rng, glyphs).slice(0, config.smudges).map((glyph, i): GearNote => {
+    const row = table.find((r) => r.glyph === glyph)!;
+    const turn = (1 + int(rng, 3)) as 1 | 2 | 3;
+    // 기준 줄의 방향에 맞춰 얼룩진 줄의 답이 정해진다.
+    row.dir = null;
+    return { glyph, like: others[i].glyph, turn };
+  });
   return {
-    device: { kind: 'gears', gears: glyphs.map((glyph, i) => ({ glyph, metal: metals[i], dir: null })) },
+    device: { kind: 'gears', gears: glyphs.map((glyph, i) => ({ glyph, metal: metals[i], dir: null })), notes },
     decoder: {
       kind: 'gears',
-      table: shuffle(rng, range(GLYPHS)).map((glyph, i) => ({ glyph, dir: dirs[i] as Dir })),
+      table,
       // 실제로 쓰이는 금속을 골라 규칙이 헛돌지 않게 한다.
       oppositeMetal: config.decoderRules >= 1 ? metals[int(rng, 4)] : null,
       extraTurnRow: config.decoderRules >= 2 ? int(rng, 2) : null,
@@ -60,7 +72,9 @@ export function makeGears(rng: Rng, config: DifficultyConfig): GearPuzzle {
 
 export function solveGears({ device, decoder }: GearPuzzle): Dir[] {
   return device.gears.map((gear, i) => {
-    let dir: number = decoder.table.find((row) => row.glyph === gear.glyph)!.dir;
+    const read = (glyph: number) => decoder.table.find((row) => row.glyph === glyph)!.dir;
+    const note = device.notes.find((n) => n.glyph === gear.glyph);
+    let dir: number = note ? read(note.like)! + note.turn : read(gear.glyph)!;
     if (gear.metal === decoder.oppositeMetal) dir += 2;
     if (Math.floor(i / 2) === decoder.extraTurnRow) dir += 1;
     return (dir % 4) as Dir;
@@ -74,19 +88,27 @@ export function makeLamps(rng: Rng, config: DifficultyConfig): LampPuzzle {
   const lenses = balanced(rng, LENSES, 8);
   const table = shuffle(rng, ALL_PATTERNS)
     .slice(0, 8)
-    .map((pattern, i) => ({ pattern, lens: lenses[i] }));
+    .map((pattern, i) => ({ pattern, lens: lenses[i] as number | null }));
   const rows = sample(rng, table.length, 3);
   const squareReadsNext = config.decoderRules >= 1;
   const squareAt = int(rng, 3);
+  const lamps = rows.map((row, i) => ({
+    pattern: reversed ? [...table[row].pattern].reverse() : table[row].pattern,
+    square: i === squareAt || rng() < 0.3,
+    lens: null,
+  }));
+  // 실제로 읽게 될 줄을 얼룩으로 가린다. 렌즈마다 줄이 둘씩이라 짝이 되는 줄은 남는다.
+  const needed = lamps.map((lamp, i) => (rows[i] + (lamp.square && squareReadsNext ? 1 : 0)) % table.length);
+  const notes: LampNote[] = [];
+  for (const row of shuffle(rng, [...new Set(needed)])) {
+    if (notes.length === config.smudges) break;
+    const twin = table.find((r) => r !== table[row] && r.lens === table[row].lens);
+    if (!twin) continue;
+    notes.push({ pattern: table[row].pattern, like: twin.pattern });
+    table[row].lens = null;
+  }
   return {
-    device: {
-      kind: 'lamps',
-      lamps: rows.map((row, i) => ({
-        pattern: reversed ? [...table[row].pattern].reverse() : table[row].pattern,
-        square: i === squareAt || rng() < 0.3,
-        lens: null,
-      })),
-    },
+    device: { kind: 'lamps', lamps, notes },
     decoder: { kind: 'lamps', table, squareReadsNext, reversed },
   };
 }
@@ -96,7 +118,10 @@ export function solveLamps({ device, decoder }: LampPuzzle): number[] {
     const seen = (decoder.reversed ? [...lamp.pattern].reverse() : lamp.pattern).join('');
     let row = decoder.table.findIndex((r) => r.pattern.join('') === seen);
     if (lamp.square && decoder.squareReadsNext) row = (row + 1) % decoder.table.length;
-    return decoder.table[row].lens;
+    const { pattern, lens } = decoder.table[row];
+    if (lens !== null) return lens;
+    const { like } = device.notes.find((n) => n.pattern.join('') === pattern.join(''))!;
+    return decoder.table.find((r) => r.pattern.join('') === like.join(''))!.lens!;
   });
 }
 

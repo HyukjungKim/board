@@ -7,13 +7,27 @@ export type Role = 'mover' | 'guide';
 export type Phase = 'lobby' | 'explore' | 'door' | 'ready' | 'final' | 'won' | 'lost';
 export type Pulse = 'S' | 'L';
 
+/** 얼룩진 줄을 메우는 쪽지: glyph의 방향은 like의 방향에서 시계 방향으로 turn칸 */
+export interface GearNote {
+  glyph: number;
+  like: number;
+  turn: 1 | 2 | 3;
+}
+/** pattern 줄의 렌즈는 like 줄의 렌즈와 같다 */
+export interface LampNote {
+  pattern: Pulse[];
+  like: Pulse[];
+}
+
 export interface GearDevice {
   kind: 'gears';
   gears: { glyph: number; metal: number; dir: Dir | null }[];
+  notes: GearNote[];
 }
 export interface GearDecoder {
   kind: 'gears';
-  table: { glyph: number; dir: Dir }[];
+  /** 얼룩진 줄은 dir이 null */
+  table: { glyph: number; dir: Dir | null }[];
   /** 이 금속의 톱니는 반대로 */
   oppositeMetal: number | null;
   /** 이 줄(0 위, 1 아래)의 톱니는 마지막에 시계 방향으로 한 칸 더 */
@@ -22,10 +36,12 @@ export interface GearDecoder {
 export interface LampDevice {
   kind: 'lamps';
   lamps: { pattern: Pulse[]; square: boolean; lens: number | null }[];
+  notes: LampNote[];
 }
 export interface LampDecoder {
   kind: 'lamps';
-  table: { pattern: Pulse[]; lens: number }[];
+  /** 얼룩진 줄은 lens가 null */
+  table: { pattern: Pulse[]; lens: number | null }[];
   /** 각진 등은 표에서 한 줄 아래를 읽는다 */
   squareReadsNext: boolean;
   /** 신호를 뒤에서부터 읽는다 */
@@ -70,6 +86,8 @@ export interface RoomCell {
   dx: number;
   dy: number;
   exits: Dir[];
+  /** 통로가 있지만 무너져 지나갈 수 없는 쪽 */
+  blocked: Dir[];
   landmark: number | null;
   sprung: boolean;
 }
@@ -82,8 +100,9 @@ export interface FullMap {
   landmarks: (number | null)[];
   traps: number[];
   sprung: number[];
-  entries: number[];
   doors: number[];
+  /** 무너진 통로의 비트. 탈출한 뒤에만 알려 준다. */
+  rubble?: number[];
 }
 
 export interface GameResult {
@@ -125,7 +144,7 @@ export interface GameView {
   rejoinRequest: boolean;
   event: { id: number; kind: EventKind } | null;
   rooms?: RoomCell[];
-  map?: FullMap & { marker: number; live: boolean };
+  map?: FullMap & { marker: number | null };
   puzzle?: PuzzleView;
   final?: FinalView;
   timer?: { remainingMs: number; paused: boolean };

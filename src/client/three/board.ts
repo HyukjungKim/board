@@ -1,11 +1,11 @@
 import * as THREE from 'three';
 import type { FullMap } from '../../shared/protocol';
-import { LANDMARKS } from '../art';
+import { furniture as furnitureOf, trailParts } from '../art';
 import { hero, landlord, type Figure } from './figures';
 import { damp, dispose, halo, Kit } from './kit';
 import { addDust, addLights, backdrop, label } from './light';
 import { addProp } from './props';
-import { addRoom, addTrap, CELL, floorGeometry, floorMaterial, THEMES } from './room';
+import { addRoom, addRubble, addTrap, CELL, floorGeometry, floorMaterial, THEMES } from './room';
 import type { Framing, Play } from './stage';
 
 export interface BoardState {
@@ -13,7 +13,8 @@ export interface BoardState {
   section: number;
   gap: number;
   marker: number | null;
-  live: boolean;
+  /** 가구 이름표를 붙일지 */
+  named: boolean;
   pin: number | null;
   /** 결과 화면에서 다시 걸어 볼 길 */
   trail?: number[];
@@ -109,13 +110,18 @@ export class BoardScene implements Play {
       const cell = section * size + i;
       const p = this.spot(cell);
       // 문이 있는 벽은 뚫어 두고 문짝을 단다.
-      const exits = map.exits[cell] | (map.doors.includes(cell) ? 4 : 0) | (section > 0 && cell === map.entries[section] ? 1 : 0);
+      const exits = map.exits[cell] | (map.doors.includes(cell) ? 4 : 0) | (section > 0 && cell === map.doors[section - 1] + this.cols ? 1 : 0);
       addRoom(k, THEMES[section], [p.x, 0, p.z], { exits, heights: [0.46, 0.46, 0.46, 0.46], seed: cell, decorate: false, chart: true });
       floors.setMatrixAt(i, new THREE.Matrix4().makeTranslation(p.x, 0.002, p.z));
+      // 무너졌던 통로는 탈출한 뒤에만 보인다. 두 방이 나눠 가지므로 한쪽에서만 그린다.
+      const fallen = map.rubble?.[cell] ?? 0;
+      if (fallen & 2) addRubble(k, [p.x + CELL / 2, 0, p.z], true, 1.1);
+      if (fallen & 4) addRubble(k, [p.x, 0, p.z + CELL / 2], false, 1.1);
       const id = map.landmarks[cell];
       if (id === null) continue;
       addProp(furniture, id, [p.x, 0, p.z - 0.06], 1.02, 0.1);
-      const sprite = label(LANDMARKS[id].name);
+      if (!this.state.named) continue;
+      const sprite = label(furnitureOf(id).name);
       sprite.position.set(p.x, 0.35, p.z + 0.74);
       this.tags.push({ sprite, section });
       this.scene.add(sprite);
@@ -164,8 +170,13 @@ export class BoardScene implements Play {
   private drawTrail(cells: number[]): void {
     this.trail = cells.map((c) => this.spot(c).add(new THREE.Vector3(0, 0.1, 0.35)));
     if (this.trail.length < 2) return;
-    const curve = new THREE.CatmullRomCurve3(this.trail, false, 'catmullrom', 0.08);
-    this.scene.add(new THREE.Mesh(new THREE.TubeGeometry(curve, this.trail.length * 8, 0.07, 6), new THREE.MeshBasicMaterial({ color: '#ffd35c', toneMapped: false })));
+    const material = new THREE.MeshBasicMaterial({ color: '#ffd35c', toneMapped: false });
+    // 문을 지나 멀리 떨어진 방으로 옮겨 간 곳에서는 선을 끊는다.
+    for (const part of trailParts(cells, this.cols)) {
+      if (part.length < 2) continue;
+      const curve = new THREE.CatmullRomCurve3(part.map((c) => this.spot(c).add(new THREE.Vector3(0, 0.1, 0.35))), false, 'catmullrom', 0.08);
+      this.scene.add(new THREE.Mesh(new THREE.TubeGeometry(curve, part.length * 8, 0.07, 6), material));
+    }
   }
 
   sync(state: BoardState, first = false): void {
@@ -194,6 +205,7 @@ export class BoardScene implements Play {
       this.scene.add(this.traps, ...this.alarms);
     }
     for (const t of this.tags) t.sprite.visible = !state.trail && t.section === section;
+    this.piece.root.visible = this.spots.visible = !!state.trail || state.marker !== null;
     this.flag.visible = state.pin !== null;
     if (state.pin !== null) this.flag.position.copy(this.spot(state.pin)).add(new THREE.Vector3(0.5, 0, 0.3));
   }
@@ -218,7 +230,7 @@ export class BoardScene implements Play {
   }
 
   update(time: number, dt: number): void {
-    const { section, marker, live, gap, trail } = this.state;
+    const { section, marker, gap, trail } = this.state;
     if (trail) this.replay(time);
     else if (marker !== null) {
       const goal = this.spot(marker).add(new THREE.Vector3(0, 0, 0.42));
@@ -226,7 +238,7 @@ export class BoardScene implements Play {
       const far = root.position.distanceTo(goal);
       if (far > 5 || root.position.lengthSq() === 0) root.position.copy(goal);
       else root.position.lerp(goal, 1 - Math.exp(-7 * dt));
-      this.piece.animate(time, live ? Math.min(1, far * 2) : 0);
+      this.piece.animate(time, Math.min(1, far * 2));
       this.spots.position.set(root.position.x, 2.6, root.position.z + 1);
     }
     const pulse = 0.36 + Math.sin(time * 3) * 0.16;

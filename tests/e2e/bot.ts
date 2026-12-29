@@ -35,7 +35,7 @@ const both: Look = async () => {};
 const STEP = (cols: number) => [-cols, 1, cols, -1];
 const readMap = (guide: Page) =>
   guide.locator('.plan').evaluate((svg: SVGElement) => ({
-    marker: Number(svg.dataset.marker),
+    marker: svg.dataset.marker === '' ? null : Number(svg.dataset.marker),
     cells: [...svg.querySelectorAll<SVGElement>('[data-cell]')].map((c) => ({
       exits: Number(c.dataset.exits),
       trap: c.dataset.trap === 'true',
@@ -44,32 +44,64 @@ const readMap = (guide: Page) =>
     doors: [...svg.querySelectorAll<SVGElement>('[data-door]')].map((d) => Number(d.dataset.door)),
   }));
 
-/** 안내 담당이 지도를 보고 길을 불러 주고, 이동 담당이 버튼을 누른다. */
+/** 이동 담당이 자기 화면을 보고 말해 주는 것: 열린 쪽, 무너진 쪽, 가구. Hard에서는 방향이 거꾸로다. */
+const describeRoom = (mover: Page, flipped: boolean) =>
+  mover.evaluate((flip) => {
+    const dirs = [...document.querySelectorAll<HTMLButtonElement>('.dpad [data-dir]')].map((b) => ({ dir: (Number(b.dataset.dir) + (flip ? 2 : 0)) % 4, open: !b.disabled, fallen: b.dataset.blocked === 'true' }));
+    const bits = (list: typeof dirs) => list.reduce((n, d) => n | (1 << d.dir), 0);
+    return { open: bits(dirs.filter((d) => d.open)), shape: bits(dirs.filter((d) => d.open || d.fallen)), landmark: document.querySelector<HTMLElement>('.here-name')!.dataset.landmark! };
+  }, flipped);
+
+/** 안내 담당이 설명을 듣고 위치를 찾아 길을 불러 주고, 이동 담당이 버튼을 누른다. */
 export async function walkSection(mover: Page, guide: Page, section: number, flipped: boolean, look = both): Promise<void> {
   await look('guide');
   await guide.locator('.plan').waitFor({ state: 'attached' });
   const { marker, cells, doors } = await readMap(guide);
-  const cols = 6;
-  const from = new Map<number, [number, number]>();
-  const queue = [marker];
-  for (const cell of queue)
-    STEP(cols).forEach((delta, dir) => {
-      const next = cell + delta;
-      if (!(cells[cell].exits & (1 << dir)) || cells[next].trap || from.has(next) || next === marker) return;
-      from.set(next, [cell, dir]);
-      queue.push(next);
-    });
-  const route: { dir: number; cell: number }[] = [];
-  for (let c = doors[section]; c !== marker; c = from.get(c)![0]) route.unshift({ dir: from.get(c)![1], cell: c });
+  const step = STEP(6);
+  const size = cells.length / 3;
   await look('mover');
-  for (const [i, { dir, cell }] of route.entries()) {
+  // 처음 선 방을 0으로 놓고, 걸어 본 방마다 들은 설명을 적는다.
+  const seen = new Map<number, { open: number; shape: number; landmark: string }>();
+  let at = 0;
+  for (let turn = 0; turn < 40; turn++) {
+    seen.set(at, await describeRoom(mover, flipped));
+    const starts = marker !== null ? [marker] : [...Array(size).keys()].map((i) => section * size + i);
+    const guesses = starts.filter((s) => [...seen].every(([off, r]) => cells[s + off]?.exits === r.shape && cells[s + off].landmark === r.landmark));
+    expect(guesses.length).toBeGreaterThan(0);
+    const found = guesses.length === 1;
+    const goal = (off: number) => (found ? guesses[0] + off === doors[section] : !seen.has(off));
+    const from = new Map<number, [number, number]>();
+    const queue = [at];
+    let target: number | undefined;
+    for (const off of queue) {
+      if (goal(off)) {
+        target = off;
+        break;
+      }
+      const open = seen.get(off)?.open ?? cells[guesses[0] + off].exits;
+      step.forEach((delta, dir) => {
+        const next = off + delta;
+        if (!(open & (1 << dir)) || next === at || from.has(next) || guesses.some((s) => cells[s + next].trap)) return;
+        from.set(next, [off, dir]);
+        queue.push(next);
+      });
+    }
+    // 어느 후보여도 안전한 길이 늘 있어야 한다.
+    expect(target).toBeDefined();
+    let [prev, dir] = from.get(target!)!;
+    while (prev !== at) [prev, dir] = from.get(prev)!;
     const gap = Number(await mover.locator('[data-gap]').getAttribute('data-gap'));
     await mover.locator(`.dpad [data-dir="${flipped ? (dir + 2) % 4 : dir}"]`).click();
-    if (i === route.length - 1) break;
-    await expect(mover.locator('[data-gap]')).toHaveAttribute('data-gap', String(gap - 1));
-    // 이동 담당이 말해 주는 가구가 지도와 맞는지 서로 확인한다.
-    await expect(mover.locator('.here-name')).toHaveAttribute('data-landmark', cells[cell].landmark);
+    at += step[dir];
+    if (found && guesses[0] + at === doors[section]) return;
+    // 찾는 중에 우연히 문 앞에 닿을 수도 있다.
+    await expect(async () => {
+      const now = mover.locator('.dpad');
+      expect((await now.count()) === 0 || (await mover.locator('[data-gap]').getAttribute('data-gap')) === String(gap - 1)).toBe(true);
+    }).toPass({ intervals: [20, 50, 100] });
+    if (!(await mover.locator('.dpad').count())) return;
   }
+  throw new Error('길을 찾지 못했다');
 }
 
 export async function openGears(device: Page, book: Page, look = both): Promise<void> {
@@ -81,6 +113,9 @@ export async function openGears(device: Page, book: Page, look = both): Promise<
   };
   const [opposite, extra] = [await read('opposite'), await read('extra')];
   await look('mover');
+  // 얼룩진 줄은 장치 쪽 쪽지와 해독서의 다른 줄을 합쳐야 나온다.
+  for (const n of await device.locator('.notes [data-note]').evaluateAll((els) => els.map((e) => ({ ...(e as HTMLElement).dataset }))))
+    table[n.note!] = table[n.like!] + Number(n.turn);
   const boxes = device.locator('.gear-box');
   for (let i = 0; i < 4; i++) {
     const box = boxes.nth(i);
@@ -100,6 +135,8 @@ export async function openLamps(device: Page, book: Page, look = both): Promise<
   const next = (await paper.getAttribute('data-next')) === 'true';
   const rows = await book.locator('.signal-table > div').evaluateAll((els) => els.map((e) => ({ ...(e as HTMLElement).dataset }) as { pattern: string; lens: string }));
   await look('guide');
+  for (const n of await device.locator('.notes [data-note]').evaluateAll((els) => els.map((e) => ({ ...(e as HTMLElement).dataset }))))
+    rows.find((r) => r.pattern === n.note)!.lens = rows.find((r) => r.pattern === n.like)!.lens;
   const boxes = device.locator('.lamp-box');
   for (let i = 0; i < 3; i++) {
     const box = boxes.nth(i);

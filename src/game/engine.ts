@@ -1,6 +1,6 @@
 import { DIFFICULTIES, FINAL_DOOR, MAP, type Difficulty } from '../shared/config';
 import type { Action, Dir, EventKind, Phase, Role, Seat } from '../shared/protocol';
-import { generateMansion, neighbor, safeSteps, type Mansion } from './map';
+import { generateMansion, neighbor, openExits, safeSteps, type Mansion } from './map';
 import {
   BELLS,
   LENSES,
@@ -35,8 +35,6 @@ export interface GameState {
   ready: [boolean, boolean];
   map: Mansion;
   pos: number;
-  /** 안내 담당이 마지막으로 확인한 위치 */
-  marker: number;
   visited: number[];
   trail: number[];
   sprung: number[];
@@ -80,7 +78,6 @@ function buildRound(difficulty: Difficulty, seed: number, round: number, moverSe
     ready: [false, false],
     map,
     pos: map.entries[0],
-    marker: map.entries[0],
     visited: [map.entries[0]],
     trail: [map.entries[0]],
     sprung: [],
@@ -165,6 +162,7 @@ function resetGap(state: GameState): void {
   state.gap =
     safeSteps(state.map, state.pos, state.section, state.sprung) +
     doorOperations(state, state.section) +
+    (state.phase === 'door' ? 0 : state.map.detours[state.section]) +
     config(state).slackTurns;
   state.gapMax = state.gap;
 }
@@ -188,7 +186,7 @@ function chase(state: GameState, alreadyHurt = false): void {
 }
 
 function move(state: GameState, dir: Dir): GameState | null {
-  if (![0, 1, 2, 3].includes(dir) || !(state.map.exits[state.pos] & (1 << dir))) return null;
+  if (![0, 1, 2, 3].includes(dir) || !(openExits(state.map)[state.pos] & (1 << dir))) return null;
   state.pos = neighbor(state.pos, dir);
   state.stats.moves += 1;
   state.trail.push(state.pos);
@@ -207,14 +205,12 @@ function move(state: GameState, dir: Dir): GameState | null {
     state.gap -= 1;
     bankTurns(state);
     state.bonusSeconds = Math.min(FINAL_DOOR.maxBonusSeconds, state.savedTurns * config(state).secondsPerSavedTurn);
-    state.marker = state.pos;
     state.phase = 'ready';
     return state;
   }
   chase(state, trapped);
   if (state.phase !== 'lost' && state.pos === state.map.doors[state.section]) {
     state.phase = 'door';
-    state.marker = state.pos;
   }
   return state;
 }
@@ -249,10 +245,9 @@ function pullLever(state: GameState): GameState | null {
   }
   state.gap -= 1;
   bankTurns(state);
-  state.pos = state.map.doors[state.section] + state.map.cols;
   state.section += 1;
+  state.pos = state.map.entries[state.section];
   state.caughtHere = false;
-  state.marker = state.pos;
   state.visited.push(state.pos);
   state.trail.push(state.pos);
   state.phase = 'explore';

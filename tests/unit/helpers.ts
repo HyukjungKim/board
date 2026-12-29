@@ -1,7 +1,7 @@
 import { DIFFICULTIES, type Difficulty } from '../../src/shared/config';
 import type { Action, Dir, Seat } from '../../src/shared/protocol';
 import { act, createGame, deviceRole, roleOf, type GameState } from '../../src/game/engine';
-import { DIRS, distances, neighbor } from '../../src/game/map';
+import { DIRS, distances, neighbor, openExits } from '../../src/game/map';
 import { solveBells, solveClock, solveGears, solveLamps } from '../../src/game/puzzles';
 
 export const LEVELS = Object.keys(DIFFICULTIES) as Difficulty[];
@@ -17,13 +17,16 @@ export const bothReady = (g: GameState, now = NOW) => must(must(g, 0, { t: 'read
 export const started = (level: Difficulty, seed: number) => bothReady(createGame(level, seed));
 
 /** 함정을 피하는 다음 한 걸음 */
-export function safeDir(g: GameState): Dir {
+function guide(g: GameState): (at: number) => Dir {
+  const open = openExits(g.map);
   const live = new Set(g.map.traps.filter((t) => !g.sprung.includes(t)));
-  const dist = distances(g.map.exits, g.map.doors[g.section], live);
-  return DIRS.filter((d) => g.map.exits[g.pos] & (1 << d)).find((d) => dist.get(neighbor(g.pos, d)) === dist.get(g.pos)! - 1)!;
+  const dist = distances(open, g.map.doors[g.section], live);
+  return (at) => DIRS.filter((d) => open[at] & (1 << d)).find((d) => dist.get(neighbor(at, d)) === dist.get(at)! - 1)!;
 }
+export const safeDir = (g: GameState) => guide(g)(g.pos);
 export function walk(g: GameState): GameState {
-  while (g.phase === 'explore') g = must(g, seatOf(g, 'mover'), { t: 'move', dir: safeDir(g) });
+  const next = guide(g);
+  while (g.phase === 'explore') g = must(g, seatOf(g, 'mover'), { t: 'move', dir: next(g.pos) });
   return g;
 }
 export function openDoor(g: GameState): GameState {

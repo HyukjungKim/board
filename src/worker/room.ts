@@ -37,6 +37,8 @@ export class Room extends DurableObject<Env> {
     ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair(PING, PONG));
     ctx.blockConcurrencyWhile(async () => {
       this.saved = (await ctx.storage.get<Saved>('room')) ?? null;
+      // 예전 규칙으로 만든 방은 새 규칙의 지도로 다시 시작한다.
+      if (this.saved && !this.saved.game.map.detours) this.saved.game = createGame(this.saved.game.difficulty, newSeed());
     });
   }
 

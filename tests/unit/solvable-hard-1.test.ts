@@ -1,3 +1,2 @@
 import { solvable } from './solvable';
-
-solvable('Hard');
+solvable('Hard', 0, 4);

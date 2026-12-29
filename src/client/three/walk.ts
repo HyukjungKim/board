@@ -4,7 +4,7 @@ import { hero, landlord, type Figure } from './figures';
 import { clamp01, damp, dispose, ease, easeOutBack, halo, Kit } from './kit';
 import { addDust, backdrop } from './light';
 import { addProp } from './props';
-import { addRoom, addTrap, CELL, floorGeometry, floorMaterial, THEMES } from './room';
+import { addRoom, addRubble, addTrap, CELL, floorGeometry, floorMaterial, THEMES } from './room';
 import type { Framing, Play, Stage } from './stage';
 
 const STEP: [number, number][] = [
@@ -140,17 +140,18 @@ export class WalkScene implements Play {
 
   private buildRoom(cell: RoomCell, x: number, y: number): THREE.Group {
     const k = new Kit();
-    const exits = cell.exits.reduce((bits: number, d) => bits | (1 << d), 0);
+    const exits = [...cell.exits, ...cell.blocked].reduce((bits: number, d) => bits | (1 << d), 0);
     addRoom(k, this.theme, [0, 0, 0], { exits, heights: [0.98, 0.62, 0.13, 0.62], seed: (x + 40) * 97 + y * 13, decorate: true });
     // 가구는 다니는 길을 막지 않도록 구석에 놓는다.
     if (cell.landmark !== null) addProp(k, cell.landmark, [-0.44, 0, -0.42], 0.86, 0.18);
+    for (const dir of cell.blocked) addRubble(k, [STEP[dir][0] * 0.84, 0, STEP[dir][1] * 0.84], dir % 2 === 1);
     if (cell.sprung) addTrap(k, [0.1, 0, 0.2], false, 0.95);
     const group = k.build();
     const floor = new THREE.Mesh(floorGeometry, floorMaterial(this.section));
     floor.position.y = 0.001;
     floor.receiveShadow = true;
     group.add(floor);
-    if (cell.landmark === 4) {
+    if (cell.landmark !== null && cell.landmark % 16 === 4) {
       const flame = halo('#ffb74d', 1.5, 0.5);
       flame.position.set(-0.44, 1, -0.3);
       group.add(flame);

@@ -33,8 +33,8 @@ const slot = (prop: string, key: string, data: Record<string, string | number | 
 
 const DIFFICULTY_LINES: Record<Difficulty, string> = {
   Easy: '말의 위치가 지도에 계속 보인다.',
-  Normal: '말의 위치는 물어봐야 안다.',
-  Hard: '위치도 숨고, 두 지도가 서로 뒤집힌다.',
+  Normal: '어느 방에 있는지부터 찾아야 한다. 닮은 가구와 무너진 통로에 주의.',
+  Hard: '두 지도가 서로 뒤집히고, 통로가 더 무너지고, 해독서는 얼룩졌다.',
 };
 
 export function home(local: LocalState, back: string | null, notice: string): string {
@@ -97,7 +97,7 @@ function lobby(view: GameView, local: LocalState): string {
   if (local.solo) return soloLobby(view, local);
   const me = CHARACTERS[view.seat];
   const mover = view.role === 'mover';
-  const { flippedView, guideSeesPosition } = DIFFICULTIES[view.difficulty];
+  const { flippedView, guideSeesPosition, smudges } = DIFFICULTIES[view.difficulty];
   return `<main class="briefing">
     ${local.flat ? me.art : slot('hero', `hero${view.seat}`, { seat: view.seat }, 'tall')}
     <p class="job">${me.job} ${me.name}</p>
@@ -105,10 +105,11 @@ function lobby(view: GameView, local: LocalState): string {
     <ul>
       ${
         mover
-          ? `<li>말을 움직이는 사람은 당신뿐이다.</li><li>함정은 보이지 않는다. 가기 전에 물어보자.</li>${guideSeesPosition ? '' : '<li>지금 보이는 가구를 말해 주면 상대가 위치를 찾는다.</li>'}`
-          : `<li>길과 함정은 당신에게만 보인다.</li><li>직접 움직일 수는 없다. 말로 이끌자.</li>${guideSeesPosition ? '' : '<li>말의 위치는 가구를 물어 알아내자.</li>'}`
+          ? `<li>말을 움직이는 사람은 당신뿐이다.</li><li>함정은 보이지 않는다. 가기 전에 물어보자.</li>${guideSeesPosition ? '' : '<li>어느 방에서 시작하는지 아무도 모른다. 통로 모양과 가구를 자세히 말해 주자. 닮은 가구가 있다.</li><li>지도와 달리 무너진 통로가 있다. 당신에게만 보인다.</li>'}`
+          : `<li>길과 함정은 당신에게만 보인다.</li><li>직접 움직일 수는 없다. 말로 이끌자.</li>${guideSeesPosition ? '' : '<li>말이 어느 방에 있는지 모른다. 주변을 물어 찾아내자. 닮은 가구가 있다.</li><li>상대가 길이 무너졌다고 하면 길을 다시 짜자. 지도에는 나오지 않는다.</li>'}`
       }
       ${flippedView ? '<li><b>두 사람의 지도는 서로 거꾸로다.</b> 한쪽의 오른쪽은 다른 쪽의 왼쪽이다.</li>' : ''}
+      ${smudges ? '<li>해독서의 얼룩진 줄은 장치 쪽 쪽지를 함께 읽어야 풀린다.</li>' : ''}
       <li>움직이거나 장치를 만질 때마다 자정의 집주인이 한 칸 다가온다. 말하는 동안에는 멈춰 있다.</li>
     </ul>
     <p class="hint">서로의 화면은 보지 않기로 약속!</p>
@@ -135,7 +136,7 @@ function header(view: GameView, local: LocalState): string {
 }
 
 const iconAt = (id: number, x: number, y: number, size: number) =>
-  `<svg x="${x}" y="${y}" width="${size}" height="${size}" viewBox="0 0 48 48" class="art landmark">${art.LANDMARKS[id].body}</svg>`;
+  `<svg x="${x}" y="${y}" width="${size}" height="${size}" viewBox="0 0 48 48" class="art landmark">${art.furniture(id).body}</svg>`;
 
 function explore(view: GameView, local: LocalState): string {
   const S = 60;
@@ -147,7 +148,7 @@ function explore(view: GameView, local: LocalState): string {
       const x = (r.dx + 2) * S;
       const y = (r.dy + 2) * S;
       const current = r === here;
-      const passages = r.exits
+      const passages = [...r.exits, ...r.blocked]
         .map((d) => {
           const [px, py, w, h] = [
             [18, -8, 24, 16],
@@ -155,7 +156,7 @@ function explore(view: GameView, local: LocalState): string {
             [18, 52, 24, 16],
             [-8, 18, 16, 24],
           ][d];
-          return `<rect class="passage" x="${x + px}" y="${y + py}" width="${w}" height="${h}"/>`;
+          return `<rect class="passage ${r.blocked.includes(d) ? 'fallen' : ''}" x="${x + px}" y="${y + py}" width="${w}" height="${h}"/>`;
         })
         .join('');
       return `<g class="room ${current ? 'here' : ''}"><rect class="floor" x="${x + 4}" y="${y + 4}" width="52" height="52" rx="3"/>${passages}${
@@ -163,16 +164,19 @@ function explore(view: GameView, local: LocalState): string {
       }${r.sprung ? `<svg x="${x + 6}" y="${y + 34}" width="20" height="20" viewBox="0 0 48 48">${art.trap}</svg>` : ''}</g>`;
     })
     .join('');
-  const name = here.landmark === null ? null : art.LANDMARKS[here.landmark].name;
+  const name = here.landmark === null ? null : art.furniture(here.landmark).name;
+  const furnitureLine =
+    name === null ? '<span>이 방에는 아무것도 없다' : DIFFICULTIES[view.difficulty].twinPairs ? `${art.furnitureArt(here.landmark!)}<span>생김새를 <b>자세히</b> 말해 주자` : `<span>이 방에는 <b>${name}</b>`;
+  const fallen = here.blocked.length ? `<br><strong>${here.blocked.map((d) => art.DIR_NAMES[d]).join(', ')} 통로가 무너졌다</strong>` : '';
   const flatView = () => `<svg class="dark" viewBox="0 0 300 300" role="img" aria-label="지나온 방"><defs><radialGradient id="glow"><stop offset="0" stop-color="#ffd98a" stop-opacity=".5"/><stop offset="1" stop-color="#ffd98a" stop-opacity="0"/></radialGradient></defs>${cells}<circle cx="150" cy="150" r="95" fill="url(#glow)" pointer-events="none"/><svg x="152" y="146" width="28" height="28" viewBox="0 0 48 48">${art.pawn}</svg></svg>`;
   return `<main class="walk">
     ${local.flat ? flatView() : '<div class="viewport"></div>'}
-    <p class="here-name" data-landmark="${here.landmark ?? ''}">${name ? `이 방에는 <b>${name}</b>` : '이 방에는 아무것도 없다'}</p>
-    <div class="dpad">${DIRS.map((d) => `<button data-act="move" data-dir="${d}" ${here.exits.includes(d) ? '' : 'disabled'}>${art.arrow(d)}</button>`).join('')}</div>
+    <p class="here-name" data-landmark="${here.landmark ?? ''}">${furnitureLine}${fallen}</span></p>
+    <div class="dpad">${DIRS.map((d) => `<button data-act="move" data-dir="${d}" data-blocked="${here.blocked.includes(d)}" ${here.exits.includes(d) ? '' : 'disabled'}>${art.arrow(d)}</button>`).join('')}</div>
   </main>`;
 }
 
-function board(map: FullMap, opts: { marker?: number; live?: boolean; pin?: number | null; trail?: number[] }): string {
+function board(map: FullMap, opts: { marker?: number | null; pin?: number | null; trail?: number[] }): string {
   const S = 40;
   const at = (cell: number) => [(cell % map.cols) * S, Math.floor(cell / map.cols) * S];
   const walls: string[] = [];
@@ -189,6 +193,13 @@ function board(map: FullMap, opts: { marker?: number; live?: boolean; pin?: numb
       }${trap ? `<svg x="${x + 6}" y="${y + 5}" width="28" height="28" viewBox="0 0 48 48">${art.trap}</svg>` : ''}</g>`;
     })
     .join('');
+  const fallen = map.exits
+    .map((_, cell) => {
+      const [x, y] = at(cell);
+      const bits = map.rubble?.[cell] ?? 0;
+      return `${bits & 2 ? `M${x + S - 6} ${y + 14}l12 12m0-12l-12 12` : ''}${bits & 4 ? `M${x + 14} ${y + S - 6}l12 12m0-12l-12 12` : ''}`;
+    })
+    .join('');
   const doors = map.doors
     .map((cell, i) => {
       const [x, y] = at(cell);
@@ -200,9 +211,9 @@ function board(map: FullMap, opts: { marker?: number; live?: boolean; pin?: numb
     return `<svg class="${cls}" x="${x + 17}" y="${y + 1}" width="22" height="24" viewBox="0 0 48 48">${body}</svg>`;
   };
   const trail = opts.trail
-    ? `<path class="trail" d="M${opts.trail.map((c) => at(c).map((v) => v + S / 2).join(' ')).join('L')}"/>`
+    ? `<path class="trail" d="${art.trailParts(opts.trail, map.cols).map((part) => `M${part.map((c) => at(c).map((v) => v + S / 2).join(' ')).join('L')}`).join('')}"/><path class="fallen" d="${fallen}"/>`
     : '';
-  const marker = opts.marker === undefined ? '' : token(opts.marker, opts.live ? 'marker live' : 'marker', art.pawn);
+  const marker = opts.marker == null ? '' : token(opts.marker, 'marker live', art.pawn);
   const pin = opts.pin == null ? '' : token(opts.pin, 'pin', '<path d="M24 44C10 28 8 22 8 17a16 16 0 0 1 32 0c0 5-2 11-16 27z"/><circle cx="24" cy="17" r="6"/>');
   return `<svg class="plan" viewBox="-3 -3 ${map.cols * S + 6} ${map.rows * S + 9}" data-marker="${opts.marker ?? ''}">${cells}${trail}<path class="walls" d="M0 0h${map.cols * S}v${map.rows * S}H0z${walls.join('')}"/>${doors}${pin}${marker}</svg>`;
 }
@@ -213,13 +224,19 @@ const mapView = (local: LocalState, plan: string) => (local.flat ? plan : `<div 
 function guide(view: GameView, local: LocalState): string {
   const map = view.map!;
   const picked = local.pin === null ? null : map.landmarks[local.pin];
-  const caption = map.live
+  const live = map.marker !== null;
+  const caption = live
     ? '말이 있는 곳이 실시간으로 보인다.'
     : local.pin === null
-      ? '말은 마지막으로 확인한 자리에 있다. 방을 눌러 핀을 꽂자.'
-      : `핀을 꽂은 방: <b>${picked === null ? '가구 없음' : art.LANDMARKS[picked].name}</b>`;
-  return `<main class="chart">${mapView(local, board(map, { marker: map.marker, live: map.live, pin: map.live ? null : local.pin }))}<p class="caption">${caption}</p></main>`;
+      ? '말이 어느 방에 있는지 모른다. 방을 누르면 가구를 크게 볼 수 있다.'
+      : `핀을 꽂은 방 ${picked === null ? '<b>가구 없음</b>' : art.furnitureArt(picked)}`;
+  return `<main class="chart ${live ? '' : 'lost'}">${mapView(local, board(map, { marker: map.marker, pin: live ? null : local.pin }))}<p class="caption">${caption}</p></main>`;
 }
+
+const TURNS = { 1: '시계 방향으로 한 칸', 2: '정반대', 3: '시계 반대 방향으로 한 칸' };
+const notes = (lines: string[], about = '해독서의 얼룩진 줄을 메운다') =>
+  lines.length ? `<div class="paper notes"><h3>문틈에서 나온 쪽지 <small>${about}</small></h3>${lines.join('')}</div>` : '';
+const smudge = '<span class="smudge">얼룩</span>';
 
 function gearDevice(data: GearDevice, local: LocalState): string {
   return `<h2>태엽 자물쇠</h2><p>톱니 문양을 설명하고, 알려 준 방향으로 맞추자.</p>
@@ -230,7 +247,9 @@ function gearDevice(data: GearDevice, local: LocalState): string {
           (d) => `<button class="d${d}" data-act="set" data-index="${i}" data-value="${d}" aria-pressed="${g.dir === d}">${art.arrow(d)}</button>`,
         ).join('')}<span class="metal">${art.METAL_NAMES[g.metal]}</span></div>`,
     )
-    .join('')}</div>${lever(data.gears.every((g) => g.dir !== null))}`;
+    .join('')}</div>${notes(
+    data.notes.map((n) => `<div data-note="${n.glyph}" data-like="${n.like}" data-turn="${n.turn}">${art.glyph(n.glyph)}<b>=</b>${art.glyph(n.like)}<span>에서 <b>${TURNS[n.turn]}</b></span></div>`),
+  )}${lever(data.gears.every((g) => g.dir !== null))}`;
 }
 
 const lever = (enabled: boolean) =>
@@ -242,7 +261,7 @@ function gearDecoder(data: GearDecoder): string {
     data.extraTurnRow === null ? '' : `<li data-extra="${data.extraTurnRow}"><b>${['윗줄', '아랫줄'][data.extraTurnRow]}</b>의 톱니 두 개는 끝으로 <b>시계 방향 한 칸</b> 더 돌린다.</li>`,
   ].join('');
   return `<h2>태엽 해독서</h2><p>상대의 톱니에 새겨진 문양을 물어 찾자.</p><div class="paper"><div class="glyph-table">${data.table
-    .map((r) => `<div data-glyph="${r.glyph}" data-dir="${r.dir}">${art.glyph(r.glyph)}${art.arrow(r.dir)}</div>`)
+    .map((r) => `<div data-glyph="${r.glyph}" data-dir="${r.dir ?? ''}">${art.glyph(r.glyph)}${r.dir === null ? smudge : art.arrow(r.dir)}</div>`)
     .join('')}</div>${rules && `<ol class="rules">${rules}</ol>`}</div>`;
 }
 
@@ -255,7 +274,10 @@ function lampDevice(data: LampDevice, local: LocalState): string {
           (n, v) => `<button data-act="set" data-index="${i}" data-value="${v}" aria-pressed="${l.lens === v}">${art.lens(v)}<span>${n}</span></button>`,
         ).join('')}</div></div>`,
     )
-    .join('')}</div>${lever(data.lamps.every((l) => l.lens !== null))}`;
+    .join('')}</div>${notes(
+    data.notes.map((n) => `<div data-note="${n.pattern.join('')}" data-like="${n.like.join('')}">${art.pulses(n.pattern)}<b>=</b>${art.pulses(n.like)}</div>`),
+    '두 줄은 렌즈가 같다',
+  )}${lever(data.lamps.every((l) => l.lens !== null))}`;
 }
 
 function lampDecoder(data: LampDecoder): string {
@@ -264,7 +286,7 @@ function lampDecoder(data: LampDecoder): string {
     data.squareReadsNext ? '<li><b>각진 등</b>은 찾은 줄의 <b>바로 아랫줄</b> 렌즈를 쓴다. 맨 아래라면 맨 윗줄로 간다.</li>' : '',
   ].join('');
   return `<h2>신호 해독서</h2><p>등불이 길게, 짧게 어떻게 깜빡이는지 물어보자.</p><div class="paper" data-reversed="${data.reversed}" data-next="${data.squareReadsNext}"><div class="signal-table">${data.table
-    .map((r) => `<div data-pattern="${r.pattern.join('')}" data-lens="${r.lens}">${art.pulses(r.pattern)}${art.lens(r.lens)}<span>${art.LENS_NAMES[r.lens]}</span></div>`)
+    .map((r) => `<div data-pattern="${r.pattern.join('')}" data-lens="${r.lens ?? ''}">${art.pulses(r.pattern)}${r.lens === null ? smudge : `${art.lens(r.lens)}<span>${art.LENS_NAMES[r.lens]}</span>`}</div>`)
     .join('')}</div>${rules && `<ol class="rules">${rules}</ol>`}</div>`;
 }
 

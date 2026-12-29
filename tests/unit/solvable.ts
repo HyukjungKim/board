@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { DIFFICULTIES, FINAL_DOOR, MAP, type Difficulty } from '../../src/shared/config';
-import { distances, generateMansion } from '../../src/game/map';
+import { distances, generateMansion, openExits } from '../../src/game/map';
 import { makeFinal, makeGears, makeLamps, solveGears, solveLamps } from '../../src/game/puzzles';
 import { makeRng } from '../../src/game/rng';
 import { bothReady, openDoor, solveFinal, started, walk } from './helpers';
@@ -8,12 +8,14 @@ import { act } from '../../src/game/engine';
 
 const GAMES = Number(process.env.GAMES ?? 10_000);
 
-export const solvable = (level: Difficulty) => describe(level, () => {
+/** 시간이 오래 걸리는 난이도는 판을 여러 파일에 나눠 동시에 검사한다. */
+export const solvable = (level: Difficulty, part = 0, parts = 1) => describe(`${level} ${part + 1}/${parts}`, () => {
+  const [first, last] = [Math.round((GAMES * part) / parts), Math.round((GAMES * (part + 1)) / parts)];
   const config = DIFFICULTIES[level];
 
-  it(`지도 ${GAMES}판: 모든 구역에 함정을 피하는 길이 있다`, () => {
+  it(`지도 ${last - first}판: 모든 구역에 함정을 피하는 길이 있다`, () => {
     const shapes = new Set<string>();
-    for (let seed = 0; seed < GAMES; seed++) {
+    for (let seed = first; seed < last; seed++) {
       const map = generateMansion(makeRng(seed), config);
       shapes.add(map.exits.join());
       expect(map.traps.length).toBe(config.trapsPerSection * MAP.sections);
@@ -21,17 +23,19 @@ export const solvable = (level: Difficulty) => describe(level, () => {
       expect(new Set(furniture).size).toBe(config.landmarksPerSection * MAP.sections);
       const traps = new Set(map.traps);
       for (let s = 0; s < MAP.sections; s++) {
-        const steps = distances(map.exits, map.entries[s], traps).get(map.doors[s]);
+        const steps = distances(openExits(map), map.entries[s], traps).get(map.doors[s]);
         expect(steps).toBeGreaterThanOrEqual(MAP.minSafePath);
         expect(steps).toBeLessThanOrEqual(MAP.maxSafePath);
         expect(distances(map.exits, map.entries[s]).size).toBe(MAP.cols * MAP.rowsPerSection);
+        const bits = map.rubble.slice(s * 18, s * 18 + 18).reduce((n, b) => n + [1, 2, 4, 8].filter((x) => b & x).length, 0);
+        expect(bits).toBe(config.rubblePerSection * 2);
       }
     }
-    expect(shapes.size).toBeGreaterThan(GAMES * 0.999);
+    expect(shapes.size).toBeGreaterThan((last - first) * 0.999);
   });
 
-  it(`${GAMES}판을 실수 없이 하면 잡히지 않고 끝난다`, () => {
-    for (let seed = 0; seed < GAMES; seed++) {
+  it(`${last - first}판을 실수 없이 하면 잡히지 않고 끝난다`, () => {
+    for (let seed = first; seed < last; seed++) {
       let g = started(level, seed);
       for (let door = 0; door < 2; door++) {
         g = walk(g);
@@ -41,8 +45,9 @@ export const solvable = (level: Difficulty) => describe(level, () => {
       g = walk(g);
       expect(g.phase).toBe('ready');
       expect(g.hearts).toBe(config.hearts);
-      expect(g.savedTurns).toBe(config.slackTurns * 3);
-      expect(g.bonusSeconds).toBe(Math.min(FINAL_DOOR.maxBonusSeconds, config.slackTurns * 3 * config.secondsPerSavedTurn));
+      const saved = config.slackTurns * 3 + g.map.detours.reduce((a, b) => a + b);
+      expect(g.savedTurns).toBe(saved);
+      expect(g.bonusSeconds).toBe(Math.min(FINAL_DOOR.maxBonusSeconds, saved * config.secondsPerSavedTurn));
       expect(solveFinal(bothReady(g)).phase).toBe('won');
     }
   });
@@ -58,7 +63,7 @@ export const solvable = (level: Difficulty) => describe(level, () => {
       }
       return answers;
     };
-    for (let seed = 0; seed < 40; seed++) {
+    for (let seed = part * 40; seed < part * 40 + 40; seed++) {
       const first = walk(started(level, seed));
       const gears = accepted(first, 4, (c) => first.gears.device.gears.forEach((g, i) => (g.dir = c[i] as 0)));
       expect(gears).toEqual([solveGears(first.gears).join()]);
@@ -69,12 +74,15 @@ export const solvable = (level: Difficulty) => describe(level, () => {
   });
 
   it('해독서에 필요한 줄이 정확히 하나씩 있다', () => {
-    for (let seed = 0; seed < GAMES; seed++) {
+    for (let seed = first; seed < last; seed++) {
       const rng = makeRng(seed);
       const gears = makeGears(rng, config);
       for (const g of gears.device.gears) expect(gears.decoder.table.filter((r) => r.glyph === g.glyph).length).toBe(1);
       const lamps = makeLamps(rng, config);
       expect(new Set(lamps.decoder.table.map((r) => r.pattern.join(''))).size).toBe(lamps.decoder.table.length);
+      expect(gears.device.notes.length).toBe(config.smudges);
+      expect(gears.decoder.table.filter((r) => r.dir === null).length).toBe(config.smudges);
+      expect(lamps.device.notes.length).toBeGreaterThanOrEqual(Math.min(1, config.smudges));
       for (const l of lamps.device.lamps) {
         const read = lamps.decoder.reversed ? [...l.pattern].reverse() : l.pattern;
         expect(lamps.decoder.table.some((r) => r.pattern.join('') === read.join(''))).toBe(true);

@@ -343,3 +343,21 @@ header.solo ~ .timer { top: calc(98px + env(safe-area-inset-top)); }
 .cast { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .cast .slot { height: 24dvh; min-height: 130px; }
 .cast .job { margin-top: 12px; }
+
+/* 위치 찾기, 무너진 통로, 얼룩진 해독서 */
+.chart.lost .caption, html:not(.flat) .chart.lost .caption { min-height: 76px; display: flex; align-items: center; justify-content: center; gap: 14px; }
+.chart.lost .landmark { width: 74px; height: 74px; padding: 5px; background: var(--paper); color: var(--ink); border-radius: 10px; }
+.here-name { line-height: 1.35; }
+.here-name strong { color: #ff9b7d; font-size: 16px; }
+.dpad button[data-blocked="true"] { opacity: 1; background: repeating-linear-gradient(45deg, #6b3a34 0 8px, #43232a 8px 16px); } .dpad button[data-blocked="true"] .art { opacity: .35; }
+.passage.fallen { fill: #a8483c; }
+.plan .fallen { fill: none; stroke: #ff7a5c; stroke-width: 3; stroke-linecap: round; }
+.smudge { display: grid; place-items: center; min-height: 30px; padding: 0 8px; border-radius: 48% 52% 60% 40% / 55% 45% 55% 45%; background: #5b3a2a; color: #e9d9ae; font-size: 13px; }
+.glyph-table .smudge { margin: 0 -8px; } .signal-table .smudge { grid-column: 2 / 4; }
+.notes { margin: 12px 0; padding: 10px 14px; }
+.notes div { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 4px 8px; padding: 5px 0; font-size: 15px; } .notes div + div { border-top: 1px solid var(--paper-2); }
+.notes .glyph { width: 42px; height: 42px; flex: none; }
+.notes div { flex-wrap: nowrap; }
+.here-name { display: flex; align-items: center; justify-content: center; gap: 12px; }
+.here-name .landmark { width: 62px; height: 62px; flex: none; padding: 4px; background: var(--paper); color: var(--ink); border-radius: 10px; }
+html:not(.flat) .here-name:has(.landmark, strong) { padding: 6px 18px 6px 8px; border-radius: 16px; } html:not(.flat) .here-name:has(strong):not(:has(.landmark)) { padding-left: 18px; }
