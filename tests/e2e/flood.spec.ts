@@ -69,15 +69,16 @@ test('2장을 혼자 해보기 Easy (평면 화면): 창 하나로 처음부터 
   expect(errors).toEqual([]);
 });
 
-test('2장 3D 화면: 밸브와 옆방을 눌러 움직이고, 도면을 누르면 핀이 꽂힌다', async ({ browser }) => {
+test('2장 3D 화면: 옆방을 눌러 움직이고, 도면을 누르면 핀이 꽂힌다', async ({ browser }) => {
   const { host, friend } = await sitDown(browser, 'Normal', false, false, '물에 잠긴 온실');
   await bothPress(host, friend, '준비됐어요');
+  // 위쪽은 가구나 밸브를 비켜 통로의 오른쪽을 누른다.
   const button = host.locator('.dpad [data-dir]:enabled').first();
   const dir = Number(await button.getAttribute('data-dir'));
   const gap = Number(await host.locator('[data-gap]').getAttribute('data-gap'));
   await host.waitForTimeout(4000);
   const box = (await host.locator('.viewport').boundingBox())!;
-  const [dx, dy] = [[0, -125], [160, 0], [0, 125], [-160, 0]][dir];
+  const [dx, dy] = [[45, -125], [160, 0], [0, 125], [-160, 0]][dir];
   await host.mouse.click(box.x + box.width / 2 + dx, box.y + box.height / 2 + dy);
   await expect(host.locator('[data-gap]')).toHaveAttribute('data-gap', String(gap - 1));
   await friend.getByRole('button', { name: '상대의 도면' }).click();

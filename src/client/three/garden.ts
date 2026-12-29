@@ -87,7 +87,7 @@ export class GardenScene extends WalkScene {
     const here = rooms.find((r) => !r.dx && !r.dy)!;
     const shift = new THREE.Vector3(x * CELL, 0, y * CELL);
     this.prop = here.landmark === null ? null : placeProp(here.landmark).box.translate(shift);
-    this.valveBox = here.valve ? new THREE.Box3(new THREE.Vector3(-0.8, 0, -0.75), new THREE.Vector3(0.12, 1.05, 0.1)).translate(shift) : null;
+    this.valveBox = here.valve ? new THREE.Box3(new THREE.Vector3(-0.7, 0, -0.5), new THREE.Vector3(-0.02, 0.98, -0.2)).translate(shift) : null;
     this.close = close && this.prop !== null;
     this.placeArrows({ ...here, exits: here.exits.filter((d) => !here.wet!.includes(d)) });
     this.placeLocks(here.wet!, x, y);
@@ -203,7 +203,8 @@ export class GardenScene extends WalkScene {
   }
 
   override tap(ray: THREE.Raycaster): boolean {
-    if (!this.close && this.valveBox && ray.ray.intersectsBox(this.valveBox)) {
+    const floor = ray.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), new THREE.Vector3());
+    if (!this.close && this.valveBox && !(floor && this.onArrow(floor)) && ray.ray.intersectsBox(this.valveBox)) {
       this.onValve();
       return true;
     }

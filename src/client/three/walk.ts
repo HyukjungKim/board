@@ -207,6 +207,10 @@ export class WalkScene implements Play {
     });
   }
 
+  protected onArrow(hit: THREE.Vector3): boolean {
+    return this.arrows.some(({ dir }) => Math.hypot(hit.x / CELL - this.at.x - STEP[dir][0] * 0.33, hit.z / CELL - this.at.y - STEP[dir][1] * 0.33) < 0.1);
+  }
+
   tap(ray: THREE.Raycaster): boolean {
     if (this.close) {
       this.onInspect();
@@ -216,7 +220,7 @@ export class WalkScene implements Play {
     if (!hit) return false;
     const dx = hit.x / CELL - this.at.x;
     const dy = hit.z / CELL - this.at.y;
-    const onArrow = this.arrows.some(({ dir }) => Math.hypot(dx - STEP[dir][0] * 0.33, dy - STEP[dir][1] * 0.33) < 0.1);
+    const onArrow = this.onArrow(hit);
     // 조금 빗나가게 눌러도 옆방으로 걸어가지 않도록 넉넉하게 받는다.
     if (!onArrow && this.prop && ray.ray.intersectsBox(this.prop.clone().expandByScalar(0.14))) {
       this.onInspect();
