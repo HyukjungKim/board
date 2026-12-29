@@ -8,7 +8,8 @@ import { WalkScene } from './walk';
 /** 지금 화면에 맞는 장면을 고르고, 새 상태를 장면에 전한다. */
 export class World {
   private stage: Stage;
-  private key = '';
+  /** 혼자 할 때 화면을 바로바로 바꿀 수 있도록 최근 장면 둘을 남겨 둔다. */
+  private recent = new Map<string, Play>();
   onMove: (dir: Dir) => void = () => {};
   onCell: (cell: number) => void = () => {};
 
@@ -17,11 +18,17 @@ export class World {
   }
 
   private use<T extends Play>(key: string, make: () => T): T {
-    if (key !== this.key) {
-      this.key = key;
-      this.stage.show(make());
+    const play = (this.recent.get(key) as T | undefined) ?? make();
+    this.recent.delete(key);
+    this.recent.set(key, play);
+    this.stage.show(play);
+    // 첫 화면으로 나오면 지난 방의 장면은 모두 버린다.
+    const keep = key === 'home' ? 1 : 2;
+    for (const [old, scene] of [...this.recent].slice(0, -keep)) {
+      this.recent.delete(old);
+      this.stage.retire(scene);
     }
-    return this.stage.play as unknown as T;
+    return play;
   }
 
   sync(view: GameView | null, pin: number | null, app: HTMLElement): void {

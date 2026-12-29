@@ -4,7 +4,7 @@ import './style.css';
 import { DEFAULT_DIFFICULTY, FINAL_DOOR, type Difficulty } from '../shared/config';
 import type { Dir, EventKind, GameView, Pulse } from '../shared/protocol';
 import { isLit } from './blink';
-import { connect, currentRoom, forgetCurrent, forgetLast, lastRoom, remember, type Link, type LinkState } from './net';
+import { connect, currentRoom, forgetCurrent, forgetLast, isSolo, lastRoom, markSolo, remember, soloSeats, type Link, type LinkState } from './net';
 import * as screens from './screens';
 import * as sound from './sound';
 import { THEMES } from './three/room';
@@ -29,9 +29,17 @@ function openWorld(): World | null {
 }
 const world = openWorld();
 
-const local: screens.LocalState = { difficulty: DEFAULT_DIFFICULTY, pin: null, hand: 'hour', flat: !world, muted: sound.isMuted() };
-let link: Link | null = null;
-let linkState: LinkState = 'connecting';
+const local: screens.LocalState = { difficulty: DEFAULT_DIFFICULTY, pin: null, hand: 'hour', flat: !world, muted: sound.isMuted(), solo: false };
+
+/** 이 창이 맡은 자리. 보통 하나이고, 혼자 해보기에서는 둘이다. */
+interface Desk {
+  link: Link | null;
+  state: LinkState;
+  view: GameView | null;
+  deadline: number;
+}
+let desks: Desk[] = [];
+let desk: Desk | null = null;
 let view: GameView | null = null;
 let deadline = 0;
 let waiting = false;
@@ -56,7 +64,8 @@ function toast(text: string, bad = false): void {
 }
 
 function render(): void {
-  if (!link) {
+  const linkState = desk?.state;
+  if (!desk) {
     app.innerHTML = screens.home(local, lastRoom(), notice);
     world?.sync(null, null, app);
     return;
@@ -66,7 +75,7 @@ function render(): void {
     app.innerHTML = screens.message('다른 창에서 이어서 하고 있다', '이 자리는 새로 연 창으로 옮겨 갔습니다.', leave);
   } else if (waiting) {
     app.innerHTML = screens.message('상대의 확인을 기다리는 중', '방에 남은 사람의 화면에서 “상대가 맞아요”를 눌러 주세요.', leave);
-  } else if (!view) {
+  } else if (!view || (local.solo && !view.partner.joined)) {
     app.innerHTML = screens.message('저택을 찾는 중', '잠시만 기다려 주세요.', leave);
   } else {
     const lost = linkState === 'lost' ? '<div class="offline" role="alert">연결이 끊겼다. 다시 잇는 중…</div>' : '';
@@ -91,7 +100,16 @@ function curtain(next: GameView): void {
   veil.className = big ? 'open titled' : 'open';
 }
 
-function onView(next: GameView): void {
+function setMusic(): void {
+  // 오르골은 이동 담당의 폰에서만 울려, 마주 앉은 두 폰이 겹쳐 울리지 않는다.
+  const walking = view?.phase === 'explore' || view?.phase === 'door';
+  sound.music(view && walking && (view.role === 'mover' || local.solo) ? Math.max(0, 1 - view.gap / 12) : null);
+}
+
+function onView(from: Desk, next: GameView): void {
+  from.view = next;
+  if (next.timer) from.deadline = performance.now() + next.timer.remainingMs;
+  if (from !== desk) return;
   const before = view;
   const moved = !before || before.round !== next.round || before.phase !== next.phase || before.section !== next.section;
   if (moved) {
@@ -111,11 +129,9 @@ function onView(next: GameView): void {
     if (bad) navigator.vibrate?.(kind === 'wrong' || kind === 'finalWrong' ? 80 : [120, 60, 180]);
   }
   if (before?.phase === 'explore' && next.gap !== before.gap && next.role === 'mover' && !heard) sound.play.step();
-  // 오르골은 이동 담당의 폰에서만 울려, 마주 앉은 두 폰이 겹쳐 울리지 않는다.
-  const walking = next.phase === 'explore' || next.phase === 'door';
-  sound.music(next.role === 'mover' && walking ? Math.max(0, 1 - next.gap / 12) : null);
   view = next;
-  if (next.timer) deadline = performance.now() + next.timer.remainingMs;
+  deadline = from.deadline;
+  setMusic();
   render();
   if (heard) {
     world?.effect(heard);
@@ -123,58 +139,82 @@ function onView(next: GameView): void {
   }
 }
 
-function enter(code: string): void {
-  link?.close();
+function closeDesks(): void {
+  for (const d of desks) d.link?.close();
+  desks = [];
+  desk = null;
   view = null;
   waiting = false;
+}
+
+const REFUSALS = {
+  missing: '그 번호의 방이 없습니다. 번호를 확인해 주세요.',
+  full: '이미 두 사람이 들어간 방입니다.',
+  denied: '상대가 입장을 거절했습니다.',
+};
+
+function enter(code: string, solo: boolean): void {
+  closeDesks();
   notice = '';
-  linkState = 'connecting';
-  link = connect(
-    code,
-    (message) => {
-      if (message.t === 'view') {
-        waiting = false;
-        onView(message.view);
-      } else if (message.t === 'waiting') {
-        waiting = true;
-        render();
-      } else if (message.t === 'refused') {
-        if (message.reason === 'missing') forgetLast();
-        goHome(
-          { missing: '그 번호의 방이 없습니다. 번호를 확인해 주세요.', full: '이미 두 사람이 들어간 방입니다.', denied: '상대가 입장을 거절했습니다.' }[
-            message.reason
-          ],
-        );
-      }
-    },
-    (state) => {
-      linkState = state;
-      render();
-    },
-  );
+  local.solo = solo;
+  markSolo(code, solo);
+  desks = (solo ? soloSeats(code) : [undefined]).map((seat) => {
+    const d: Desk = { link: null, state: 'connecting', view: null, deadline: 0 };
+    d.link = connect(
+      code,
+      (message) => {
+        if (message.t === 'view') {
+          waiting = false;
+          onView(d, message.view);
+        } else if (message.t === 'waiting') {
+          waiting = true;
+          render();
+        } else if (message.t === 'refused') {
+          if (message.reason === 'missing') forgetLast();
+          goHome(REFUSALS[message.reason]);
+        }
+      },
+      (state) => {
+        d.state = state;
+        if (d === desk) render();
+      },
+      seat,
+    );
+    return d;
+  });
+  desk = desks[0];
   render();
   void keepAwake();
 }
 
+/** 혼자 해보기에서 다른 역할의 화면으로 바꾼다. */
+function swap(role: string): void {
+  const other = desks.find((d) => d.view?.role === role);
+  if (!other || other === desk) return;
+  desk = other;
+  view = other.view;
+  deadline = other.deadline;
+  setMusic();
+  render();
+}
+
 function goHome(text = ''): void {
-  link?.close();
-  link = null;
-  view = null;
-  waiting = false;
+  closeDesks();
+  local.solo = false;
   notice = text;
   forgetCurrent();
   sound.music(null);
   render();
 }
 
-async function create(button: HTMLButtonElement): Promise<void> {
+async function create(button: HTMLButtonElement, solo = false): Promise<void> {
   button.disabled = true;
   try {
     const response = await fetch('/api/rooms', { method: 'POST', body: JSON.stringify({ difficulty: local.difficulty }) });
     if (!response.ok) throw new Error(String(response.status));
     const { code, token } = (await response.json()) as { code: string; token: string };
     remember(code, token);
-    enter(code);
+    enter(code, solo);
   } catch {
     notice = '방을 만들지 못했습니다. 인터넷 연결을 확인하고 다시 눌러 주세요.';
     render();
@@ -190,13 +230,13 @@ async function keepAwake(): Promise<void> {
   }
 }
 document.addEventListener('visibilitychange', () => {
-  if (!document.hidden && link) void keepAwake();
+  if (!document.hidden && desk) void keepAwake();
 });
 
 function move(dir: Dir): void {
   if (view?.phase !== 'explore' || !view.rooms?.find((r) => !r.dx && !r.dy)?.exits.includes(dir)) return;
   world?.expect(dir);
-  link?.send({ t: 'move', dir });
+  desk?.link?.send({ t: 'move', dir });
 }
 
 function pin(cell: number): void {
@@ -222,7 +262,7 @@ function perform(el: HTMLElement): void {
     case 'create':
       return void create(el as HTMLButtonElement);
     case 'enter':
-      return enter(code!);
+      return enter(code!, isSolo(code!));
     case 'leave':
       if (view && ['explore', 'door', 'ready', 'final'].includes(view.phase) && !confirm('방에서 나갈까요? 처음 화면에서 다시 돌아올 수 있습니다.')) return;
       return goHome();
@@ -235,21 +275,27 @@ function perform(el: HTMLElement): void {
     case 'pick':
       local.hand = value as 'hour' | 'minute';
       return render();
+    case 'swap':
+      return swap(value!);
+    case 'solo':
+      return void create(el as HTMLButtonElement, true);
     case 'ready':
+      for (const d of desks) d.link?.send({ t: 'ready' });
+      return;
     case 'lever':
     case 'clock':
-      return link?.send({ t: act });
+      return desk?.link?.send({ t: act });
     case 'move':
       return move(Number(dir) as Dir);
     case 'set':
-      return link?.send({ t: 'set', index: Number(index), value: Number(value) });
+      return desk?.link?.send({ t: 'set', index: Number(index), value: Number(value) });
     case 'hand':
-      return link?.send({ t: 'hand', hand: local.hand, value: Number(value) });
+      return desk?.link?.send({ t: 'hand', hand: local.hand, value: Number(value) });
     case 'bell':
-      return link?.send({ t: 'bell', bell: Number(value) });
+      return desk?.link?.send({ t: 'bell', bell: Number(value) });
     case 'admit':
     case 'deny':
-      return link?.send({ t: 'admit', ok: act === 'admit' });
+      return desk?.link?.send({ t: 'admit', ok: act === 'admit' });
   }
 }
 
@@ -262,7 +308,7 @@ app.addEventListener('click', (event) => {
 document.addEventListener('pointerdown', () => sound.wake());
 app.addEventListener('submit', (event) => {
   event.preventDefault();
-  enter(String(new FormData(event.target as HTMLFormElement).get('code')));
+  enter(String(new FormData(event.target as HTMLFormElement).get('code')), false);
 });
 document.addEventListener('keydown', (event) => {
   const el = event.target as HTMLElement;
@@ -299,5 +345,5 @@ function tick(): void {
 })();
 
 const resume = currentRoom();
-if (resume) enter(resume);
+if (resume) enter(resume, isSolo(resume));
 else render();

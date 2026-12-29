@@ -58,7 +58,6 @@ export class Stage {
 
   show(play: Play | null): void {
     if (play === this.play) return;
-    if (this.play) dispose(this.play.scene);
     this.play = play;
     this.snap = true;
     this.shake = 0;
@@ -66,6 +65,11 @@ export class Stage {
       play.scene.environment = this.environment;
       play.scene.environmentIntensity ||= 0.4;
     }
+  }
+
+  /** 다시 쓰지 않을 장면의 자원을 돌려준다. */
+  retire(play: Play): void {
+    dispose(play.scene);
   }
 
   /** 초점을 맞출 DOM 요소 */

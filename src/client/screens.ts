@@ -18,6 +18,8 @@ export interface LocalState {
   /** 3D를 못 쓰는 기기면 true. 그때는 평면 그림으로 보여 준다. */
   flat: boolean;
   muted: boolean;
+  /** 혼자서 두 역할을 번갈아 맡는 중인지 */
+  solo: boolean;
 }
 
 const soundButton = (local: LocalState) =>
@@ -39,7 +41,7 @@ export function home(local: LocalState, back: string | null, notice: string): st
   return `<main class="home">
   ${local.flat ? art.mansion() : '<div class="viewport"></div>'}
   <div class="home-body">
-    <h1>The Board</h1>
+    <h1>거꾸로 저택</h1>
     <p class="lead">저택은 지붕을 아래로 하고 하늘에 매달려 있다. <br>한 사람은 걷고, 한 사람은 본다.</p>
     ${notice ? `<p class="notice" role="alert">${notice}</p>` : ''}
     ${back ? `<button class="primary" data-act="enter" data-code="${back}">${back}번 방으로 돌아가기</button>` : ''}
@@ -53,6 +55,7 @@ export function home(local: LocalState, back: string | null, notice: string): st
       <p>하트 ${DIFFICULTIES[local.difficulty].hearts}개. ${DIFFICULTY_LINES[local.difficulty]}</p>
     </fieldset>
     <button class="${back ? '' : 'primary'}" data-act="create">방 만들기</button>
+    <button data-act="solo">혼자 해보기</button>
     <form class="join" data-form="join">
       <label for="code">받은 방 번호</label>
       <input id="code" name="code" inputmode="numeric" pattern="[1-9][0-9]{3}" maxlength="4" autocomplete="off" placeholder="0000" required>
@@ -67,22 +70,36 @@ export const message = (title: string, body: string, action = '') =>
 
 const leave = '<button class="quiet" data-act="leave">나가기</button>';
 
-const readyButton = (view: GameView, label: string) =>
-  view.ready.me
+const readyButton = (view: GameView, label: string, solo: boolean) =>
+  solo
+    ? `<button class="primary" data-act="ready">${label}</button>`
+    : view.ready.me
     ? '<button class="primary" disabled>상대를 기다리는 중</button>'
     : `<button class="primary" data-act="ready">${label}</button><p class="hint">${
         view.ready.partner ? '상대는 준비를 마쳤다.' : '두 사람이 모두 누르면 시작한다.'
       }</p>`;
 
+function soloLobby(view: GameView, local: LocalState): string {
+  const cast = [0, 1].map((seat) => {
+    const role = seat === view.seat ? view.role : view.role === 'mover' ? 'guide' : 'mover';
+    const who = CHARACTERS[seat];
+    return `<div>${local.flat ? who.art : slot('hero', `hero${seat}`, { seat })}<p class="job">${who.name}</p><p>${ROLE_NAMES[role]}</p></div>`;
+  });
+  return `<main class="briefing"><h2>혼자 해보기</h2><div class="cast">${cast.join('')}</div>
+    <ul><li>두 역할을 혼자 번갈아 맡는다.</li><li>위쪽의 <b>이동 담당</b>, <b>안내 담당</b>을 눌러 화면을 바꾼다.</li><li>규칙과 난이도는 둘이 할 때와 같다. 화면을 바꾸는 것은 턴을 쓰지 않는다.</li></ul>
+    ${readyButton(view, '시작하기', true)}${leave}</main>`;
+}
+
 function lobby(view: GameView, local: LocalState): string {
   if (!view.partner.joined) {
-    return `<main class="center">${local.flat ? '' : slot('hero', 'me', { seat: view.seat }, 'tall')}<p>상대에게 이 번호를 알려 주세요</p><strong class="code" data-code="${view.code}">${view.code}</strong><p class="hint" lang="en">${view.difficulty}</p>${leave}</main>`;
+    return `<main class="center">${local.flat ? '' : slot('hero', `hero${view.seat}`, { seat: view.seat }, 'tall')}<p>상대에게 이 번호를 알려 주세요</p><strong class="code" data-code="${view.code}">${view.code}</strong><p class="hint" lang="en">${view.difficulty}</p>${leave}</main>`;
   }
+  if (local.solo) return soloLobby(view, local);
   const me = CHARACTERS[view.seat];
   const mover = view.role === 'mover';
   const { flippedView, guideSeesPosition } = DIFFICULTIES[view.difficulty];
   return `<main class="briefing">
-    ${local.flat ? me.art : slot('hero', 'me', { seat: view.seat }, 'tall')}
+    ${local.flat ? me.art : slot('hero', `hero${view.seat}`, { seat: view.seat }, 'tall')}
     <p class="job">${me.job} ${me.name}</p>
     <h2>${ROLE_NAMES[view.role]}</h2>
     <ul>
@@ -95,7 +112,7 @@ function lobby(view: GameView, local: LocalState): string {
       <li>움직이거나 장치를 만질 때마다 자정의 집주인이 한 칸 다가온다. 말하는 동안에는 멈춰 있다.</li>
     </ul>
     <p class="hint">서로의 화면은 보지 않기로 약속!</p>
-    ${readyButton(view, '준비됐어요')}
+    ${readyButton(view, '준비됐어요', false)}
   </main>`;
 }
 
@@ -109,7 +126,12 @@ function header(view: GameView, local: LocalState): string {
       : `<div class="chase ${near ? 'near' : ''}" role="img" aria-label="자정의 집주인까지 ${view.gap}칸">
           <div class="track"><span class="stalker" style="left:${(progress * 86).toFixed(1)}%">${art.landlord}</span><svg viewBox="0 0 48 48" class="runner">${art.pawn}</svg></div>
           <p>자정의 집주인까지 <b data-gap="${view.gap}">${view.gap}</b>칸</p></div>`;
-  return `<header><div class="status"><span class="who">${ROLE_NAMES[view.role]}</span><span class="hearts" role="img" aria-label="하트 ${view.hearts}개">${hearts}</span><span class="menu">${soundButton(local)}<button class="quiet" data-act="leave">나가기</button></span></div>${chase}</header>`;
+  const tabs = local.solo
+    ? `<div class="tabs" role="group" aria-label="보는 화면">${(['mover', 'guide'] as const)
+        .map((role) => `<button data-act="swap" data-value="${role}" aria-pressed="${role === view.role}">${ROLE_NAMES[role]}</button>`)
+        .join('')}</div>`
+    : '';
+  return `<header class="${local.solo ? 'solo' : ''}"><div class="status"><span class="who">${ROLE_NAMES[view.role]}</span><span class="hearts" role="img" aria-label="하트 ${view.hearts}개">${hearts}</span><span class="menu">${soundButton(local)}<button class="quiet" data-act="leave">나가기</button></span></div>${tabs}${chase}</header>`;
 }
 
 const iconAt = (id: number, x: number, y: number, size: number) =>
@@ -267,7 +289,7 @@ function gettingReady(view: GameView, local: LocalState): string {
     <p>시계와 종탑이 한꺼번에 움직인다.<br>${
       view.role === 'mover' ? '당신은 시곗바늘을 맞추고, 상대에게 종의 순서를 읽어 준다.' : '당신은 종을 울리고, 상대에게 시각을 읽어 준다.'
     }</p>
-    <p class="hint">틀리면 ${FINAL_DOOR.wrongAnswerSeconds}초가 사라진다.</p>${readyButton(view, '시작하기')}</main>`;
+    <p class="hint">틀리면 ${FINAL_DOOR.wrongAnswerSeconds}초가 사라진다.</p>${readyButton(view, '시작하기', local.solo)}</main>`;
 }
 
 const timeOf = (hour: number, minute: number) => `${hour === 0 ? 12 : hour}시 ${String(minute * 5).padStart(2, '0')}분`;
@@ -321,11 +343,11 @@ function won(view: GameView, r: GameResult, local: LocalState): string {
   return `<main class="result"><p class="escaped">탈출 성공 <span lang="en">${view.difficulty}</span></p><h2>${r.title}</h2><p>${r.line}</p>
     ${mapView(local, board(r.map, { trail: r.trail }))}<p class="hint">둘이 지나온 길과, 숨어 있던 함정</p>
     <dl>${row('걸린 시간', clockText(r.seconds))}${row('남은 하트', `${r.hearts} / ${r.maxHearts}`)}${row('이동', `${r.moves}칸`)}${row('밟은 함정', `${r.trapsHit}개`)}${row('집주인에게 잡힘', `${r.catches}번`)}${row('시간 초과', `${r.timeouts}번`)}${row('아낀 턴', `${r.savedTurns}턴 (+${r.bonusSeconds}초)`)}${row('문이 열린 순간', `${r.finalSecondsLeft}초 남음`)}</dl>
-    ${readyButton(view, '역할 바꿔 다시 하기')}${leave}</main>`;
+    ${readyButton(view, '역할 바꿔 다시 하기', local.solo)}${leave}</main>`;
 }
 
 const lost = (view: GameView, local: LocalState) =>
-  `<main class="center">${local.flat ? art.landlord : slot('landlord', 'landlord', {}, 'tall big')}<h2>자정이 되었다</h2><p>“늦었군요. 방은 많으니 천천히 쉬다 가시지요.”</p><p class="hint">같은 역할로, 새 지도에서 다시 시작한다.</p>${readyButton(view, '다시 도전하기')}${leave}</main>`;
+  `<main class="center">${local.flat ? art.landlord : slot('landlord', 'landlord', {}, 'tall big')}<h2>자정이 되었다</h2><p>“늦었군요. 방은 많으니 천천히 쉬다 가시지요.”</p><p class="hint">같은 역할로, 새 지도에서 다시 시작한다.</p>${readyButton(view, '다시 도전하기', local.solo)}${leave}</main>`;
 
 export function game(view: GameView, local: LocalState): string {
   const banner =

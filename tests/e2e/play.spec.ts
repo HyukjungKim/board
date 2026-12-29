@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { bothPress, sitDown, solveFinalDoor, toFinalDoor } from './bot';
+import { bothPress, openGears, openLamps, sitDown, solveFinalDoor, toFinalDoor, walkSection, type Look } from './bot';
 
 const watchErrors = (page: Page, errors: string[]) => {
   page.on('pageerror', (e) => errors.push(e.message));
@@ -128,3 +128,57 @@ test('마지막 문: 끊기면 시간이 멈추고, 시간이 다 되면 하트�
   await solveFinalDoor(host, back);
   await expect(back.getByText('탈출 성공')).toBeVisible();
 });
+
+for (const [level, flat] of [['Normal', true], ['Hard', true], ['Easy', false]] as const) {
+  test(`혼자 해보기 ${level}${flat ? ' (평면 화면)' : ''}: 창 하나로 처음부터 탈출까지`, async ({ page }) => {
+    const errors: string[] = [];
+    watchErrors(page, errors);
+    await page.goto(flat ? '/?flat' : '/');
+    await page.getByRole('button', { name: level }).click();
+    await page.getByRole('button', { name: '혼자 해보기' }).click();
+    const look: Look = async (role) => {
+      const tab = page.locator(`.tabs [data-value="${role}"]`);
+      await tab.click();
+      await expect(tab).toHaveAttribute('aria-pressed', 'true');
+    };
+    const flipped = level === 'Hard';
+    const shot = async (name: string) => {
+      if (process.env.SHOTS) {
+        await page.waitForTimeout(2500);
+        await page.screenshot({ path: `${process.env.SHOTS}/solo-${level}-${name}.png` });
+      }
+    };
+    await expect(page.locator('.cast')).toBeVisible();
+    await shot('lobby');
+    await page.getByRole('button', { name: '시작하기' }).click();
+    await page.locator('.dpad').waitFor();
+    await walkSection(page, page, 0, flipped, look);
+    await page.locator('.gear-box').first().waitFor();
+    // 새로고침해도 두 자리를 모두 되찾는다.
+    await page.reload();
+    await page.locator('.tabs').waitFor();
+    await expect(page.getByText('상대의 연결이 끊겼다')).toBeHidden();
+    await openGears(page, page, look);
+    await page.locator('.dpad').waitFor();
+    await shot('walk');
+    await look('guide');
+    await shot('map');
+    await walkSection(page, page, 1, flipped, look);
+    await page.locator('.puzzle').waitFor();
+    await openLamps(page, page, look);
+    await page.locator('.chart').waitFor();
+    await walkSection(page, page, 2, flipped, look);
+    await page.getByRole('button', { name: '시작하기' }).click();
+    await page.locator('.last').waitFor();
+    await shot('final');
+    await solveFinalDoor(page, page, look);
+    await expect(page.getByText('탈출 성공')).toBeVisible();
+    await page.getByRole('button', { name: '역할 바꿔 다시 하기' }).click();
+    await expect(page.locator('.cast')).toBeVisible();
+    // 나갔다가 돌아와도 혼자 하던 방 그대로다.
+    await page.getByRole('button', { name: '나가기' }).click();
+    await page.getByRole('button', { name: '번 방으로 돌아가기' }).click();
+    await expect(page.locator('.cast')).toBeVisible();
+    expect(errors).toEqual([]);
+  });
+}

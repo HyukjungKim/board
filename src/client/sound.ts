@@ -1,5 +1,5 @@
 /** 소리도 모두 코드로 만든다. 오르골 선율은 이 게임을 위해 새로 지었다. */
-const MUTE = 'the-board:mute';
+const MUTE = 'upside-mansion:mute';
 let context: AudioContext | null = null;
 let master: GainNode;
 let echo: GainNode;

@@ -8,20 +8,22 @@ import {
   type ServerMessage,
 } from '../shared/protocol';
 
-const STORE = 'the-board';
-const CURRENT = 'the-board:room';
+const STORE = 'upside-mansion';
+const CURRENT = 'upside-mansion:room';
 
 interface Store {
   last: string | null;
   tokens: Record<string, string[]>;
+  /** 혼자서 두 자리를 모두 맡은 방 */
+  solo: string[];
 }
 
 function load(): Store {
   try {
     const store = JSON.parse(localStorage.getItem(STORE) ?? '') as Store;
-    return { last: store.last ?? null, tokens: store.tokens ?? {} };
+    return { last: store.last ?? null, tokens: store.tokens ?? {}, solo: store.solo ?? [] };
   } catch {
-    return { last: null, tokens: {} };
+    return { last: null, tokens: {}, solo: [] };
   }
 }
 
@@ -45,9 +47,10 @@ function read(area: () => Storage, key: string): string | null {
 /** 이 방의 자리 토큰을 기억한다. 최근 방 10개까지만 남긴다. */
 export function remember(code: string, token: string): void {
   const store = load();
-  const tokens = [token, ...(store.tokens[code] ?? []).filter((t) => t !== token)].slice(0, 2);
+  const known = store.tokens[code] ?? [];
+  const tokens = known.includes(token) ? known : [token, ...known].slice(0, 2);
   const recent = Object.entries(store.tokens).filter(([c]) => c !== code).slice(-9);
-  put(() => localStorage, STORE, JSON.stringify({ last: code, tokens: { ...Object.fromEntries(recent), [code]: tokens } }));
+  put(() => localStorage, STORE, JSON.stringify({ ...store, last: code, tokens: { ...Object.fromEntries(recent), [code]: tokens } }));
   put(() => sessionStorage, CURRENT, code);
   put(() => sessionStorage, `${CURRENT}:${code}`, token);
 }
@@ -58,32 +61,37 @@ export const lastRoom = () => load().last;
 export function forgetCurrent(): void {
   put(() => sessionStorage, CURRENT, null);
 }
+export const isSolo = (code: string) => load().solo.includes(code);
+export function markSolo(code: string, solo: boolean): void {
+  const store = load();
+  const rest = store.solo.filter((c) => c !== code).slice(-9);
+  put(() => localStorage, STORE, JSON.stringify({ ...store, solo: solo ? [...rest, code] : rest }));
+}
+/** 혼자 하는 방의 두 자리. 둘째 자리는 처음 들어갈 때 비어 있다. */
+export function soloSeats(code: string): SeatToken[] {
+  const [first, second] = [...(load().tokens[code] ?? [])].reverse();
+  return [{ token: first }, { token: second }];
+}
+
 export function forgetLast(): void {
   put(() => localStorage, STORE, JSON.stringify({ ...load(), last: null }));
 }
 
 /** 같은 브라우저의 다른 창이 쓰고 있는 토큰은 건너뛴다. 그래야 창 2개로도 둘이 앉을 수 있다. */
-async function pickToken(code: string): Promise<string | undefined> {
+async function pickToken(code: string, mineHeld: string | null): Promise<string | undefined> {
   const mine = read(() => sessionStorage, `${CURRENT}:${code}`);
   const candidates = [...new Set([mine, ...(load().tokens[code] ?? [])])].filter((t): t is string => !!t);
   if (!navigator.locks) return candidates[0];
   const held = new Set((await navigator.locks.query()).held?.map((lock) => lock.name));
-  return candidates.find((token) => token === heldToken || !held.has(`${STORE}:${token}`));
-}
-
-let heldToken: string | null = null;
-let releaseToken: (() => void) | null = null;
-function hold(token: string | null): void {
-  if (token === heldToken) return;
-  releaseToken?.();
-  releaseToken = null;
-  heldToken = token;
-  if (!token || !navigator.locks) return;
-  const until = new Promise<void>((resolve) => (releaseToken = resolve));
-  void navigator.locks.request(`${STORE}:${token}`, () => until);
+  return candidates.find((token) => token === mineHeld || !held.has(`${STORE}:${token}`));
 }
 
 export type LinkState = 'connecting' | 'open' | 'lost' | 'replaced';
+
+/** 자리를 직접 정해 들어갈 때 쓴다. token이 비면 빈자리에 새로 앉는다. */
+export interface SeatToken {
+  token?: string;
+}
 
 export interface Link {
   send(message: ClientMessage): void;
@@ -91,17 +99,30 @@ export interface Link {
 }
 
 /** 방에 연결한다. 끊기면 같은 자리로 스스로 다시 연결한다. */
-export function connect(code: string, onMessage: (m: ServerMessage) => void, onState: (s: LinkState) => void): Link {
+export function connect(code: string, onMessage: (m: ServerMessage) => void, onState: (s: LinkState) => void, seat?: SeatToken): Link {
   let socket: WebSocket | null = null;
   let stopped = false;
   let attempts = 0;
   let retry = 0;
   let lastHeard = 0;
+  let heldToken: string | null = null;
+  let releaseToken: (() => void) | null = null;
+
+  /** 이 창이 쓰는 자리라고 다른 창에 알린다. */
+  const hold = (token: string | null) => {
+    if (token === heldToken) return;
+    releaseToken?.();
+    releaseToken = null;
+    heldToken = token;
+    if (!token || !navigator.locks) return;
+    const until = new Promise<void>((resolve) => (releaseToken = resolve));
+    void navigator.locks.request(`${STORE}:${token}`, () => until);
+  };
 
   const open = async () => {
     clearTimeout(retry);
     if (stopped || document.hidden) return;
-    const token = await pickToken(code);
+    const token = seat ? seat.token : await pickToken(code, heldToken);
     if (stopped || document.hidden || (socket && socket.readyState <= WebSocket.OPEN)) return;
     onState(attempts === 0 ? 'connecting' : 'lost');
     attempts++;
@@ -119,6 +140,7 @@ export function connect(code: string, onMessage: (m: ServerMessage) => void, onS
       const message = JSON.parse(data) as ServerMessage;
       if (message.t === 'joined') {
         attempts = 1;
+        if (seat) seat.token = message.token;
         remember(code, message.token);
         hold(message.token);
         onState('open');

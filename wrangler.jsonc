@@ -1,6 +1,6 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
-  "name": "board",
+  "name": "upside-mansion",
   "main": "src/worker/index.ts",
   "compatibility_date": "2026-12-01",
   // 배포와 로컬 실행 전에 화면 파일을 자동으로 만든다.
