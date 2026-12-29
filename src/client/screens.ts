@@ -1,0 +1,336 @@
+import { DEFAULT_DIFFICULTY, DIFFICULTIES, FINAL_DOOR, type Difficulty } from '../shared/config';
+import type { Dir, FullMap, GameResult, GameView, GearDecoder, GearDevice, LampDecoder, LampDevice } from '../shared/protocol';
+import * as art from './art';
+
+const DIRS: Dir[] = [0, 1, 2, 3];
+const clockText = (s: number) => `${Math.floor(s / 60)}분 ${String(s % 60).padStart(2, '0')}초`;
+const CHARACTERS = [
+  { job: '태엽장이', name: '도로시', art: art.dorothy },
+  { job: '등대지기', name: '바르톨로', art: art.bartholo },
+];
+const ROLE_NAMES = { mover: '이동 담당', guide: '안내 담당' };
+
+/** 서버에 없는, 이 화면만의 상태 */
+export interface LocalState {
+  difficulty: Difficulty;
+  pin: number | null;
+  hand: 'hour' | 'minute';
+}
+
+const DIFFICULTY_LINES: Record<Difficulty, string> = {
+  Easy: '말의 위치가 지도에 계속 보인다.',
+  Normal: '말의 위치는 물어봐야 안다.',
+  Hard: '위치도 숨고, 두 지도가 서로 뒤집힌다.',
+};
+
+export function home(local: LocalState, back: string | null, notice: string): string {
+  return `<main class="home">
+  ${art.mansion()}
+  <div class="home-body">
+    <h1>The Board</h1>
+    <p class="lead">저택은 지붕을 아래로 하고 하늘에 매달려 있다.<br>한 사람은 걷고, 한 사람은 본다.</p>
+    ${notice ? `<p class="notice" role="alert">${notice}</p>` : ''}
+    ${back ? `<button class="primary" data-act="enter" data-code="${back}">${back}번 방으로 돌아가기</button>` : ''}
+    <fieldset class="difficulty"><legend>난이도</legend>
+      ${(Object.keys(DIFFICULTIES) as Difficulty[])
+        .map(
+          (d) =>
+            `<button type="button" data-act="difficulty" data-value="${d}" aria-pressed="${d === local.difficulty}" lang="en">${d}${d === DEFAULT_DIFFICULTY ? '<small lang="ko">기본</small>' : ''}</button>`,
+        )
+        .join('')}
+      <p>하트 ${DIFFICULTIES[local.difficulty].hearts}개. ${DIFFICULTY_LINES[local.difficulty]}</p>
+    </fieldset>
+    <button class="${back ? '' : 'primary'}" data-act="create">방 만들기</button>
+    <form class="join" data-form="join">
+      <label for="code">받은 방 번호</label>
+      <input id="code" name="code" inputmode="numeric" pattern="[1-9][0-9]{3}" maxlength="4" autocomplete="off" placeholder="0000" required>
+      <button>입장</button>
+    </form>
+  </div></main>`;
+}
+
+export const message = (title: string, body: string, action = '') =>
+  `<main class="center"><h2>${title}</h2><p>${body}</p>${action}</main>`;
+
+const leave = '<button class="quiet" data-act="leave">나가기</button>';
+
+const readyButton = (view: GameView, label: string) =>
+  view.ready.me
+    ? '<button class="primary" disabled>상대를 기다리는 중</button>'
+    : `<button class="primary" data-act="ready">${label}</button><p class="hint">${
+        view.ready.partner ? '상대는 준비를 마쳤다.' : '두 사람이 모두 누르면 시작한다.'
+      }</p>`;
+
+function lobby(view: GameView): string {
+  if (!view.partner.joined) {
+    return `<main class="center"><p>상대에게 이 번호를 알려 주세요</p><strong class="code" data-code="${view.code}">${view.code}</strong><p class="hint" lang="en">${view.difficulty}</p>${leave}</main>`;
+  }
+  const me = CHARACTERS[view.seat];
+  const mover = view.role === 'mover';
+  const { flippedView, guideSeesPosition } = DIFFICULTIES[view.difficulty];
+  return `<main class="briefing">
+    ${me.art}
+    <p class="job">${me.job} ${me.name}</p>
+    <h2>${ROLE_NAMES[view.role]}</h2>
+    <ul>
+      ${
+        mover
+          ? `<li>말을 움직이는 사람은 당신뿐이다.</li><li>함정은 보이지 않는다. 가기 전에 물어보자.</li>${guideSeesPosition ? '' : '<li>지금 보이는 가구를 말해 주면 상대가 위치를 찾는다.</li>'}`
+          : `<li>길과 함정은 당신에게만 보인다.</li><li>직접 움직일 수는 없다. 말로 이끌자.</li>${guideSeesPosition ? '' : '<li>말의 위치는 가구를 물어 알아내자.</li>'}`
+      }
+      ${flippedView ? '<li><b>두 사람의 지도는 서로 거꾸로다.</b> 한쪽의 오른쪽은 다른 쪽의 왼쪽이다.</li>' : ''}
+      <li>움직이거나 장치를 만질 때마다 자정의 집주인이 한 칸 다가온다. 말하는 동안에는 멈춰 있다.</li>
+    </ul>
+    <p class="hint">서로의 화면은 보지 않기로 약속!</p>
+    ${readyButton(view, '준비됐어요')}
+  </main>`;
+}
+
+function header(view: GameView): string {
+  const progress = Math.max(0, Math.min(1, 1 - view.gap / view.gapMax));
+  const near = view.gap <= 3;
+  const hearts = Array.from({ length: view.maxHearts }, (_, i) => art.heart(i < view.hearts)).join('');
+  const chase =
+    view.phase === 'final' || view.phase === 'ready'
+      ? ''
+      : `<div class="chase ${near ? 'near' : ''}" role="img" aria-label="자정의 집주인까지 ${view.gap}칸">
+          <div class="track"><span class="stalker" style="left:${(progress * 86).toFixed(1)}%">${art.landlord}</span><svg viewBox="0 0 48 48" class="runner">${art.pawn}</svg></div>
+          <p>자정의 집주인까지 <b data-gap="${view.gap}">${view.gap}</b>칸</p></div>`;
+  return `<header><div class="status"><span class="who">${ROLE_NAMES[view.role]}</span><span class="hearts" role="img" aria-label="하트 ${view.hearts}개">${hearts}</span><button class="quiet" data-act="leave">나가기</button></div>${chase}</header>`;
+}
+
+const iconAt = (id: number, x: number, y: number, size: number) =>
+  `<svg x="${x}" y="${y}" width="${size}" height="${size}" viewBox="0 0 48 48" class="art landmark">${art.LANDMARKS[id].body}</svg>`;
+
+function explore(view: GameView): string {
+  const S = 60;
+  const rooms = view.rooms!;
+  const here = rooms.find((r) => r.dx === 0 && r.dy === 0)!;
+  const cells = rooms
+    .filter((r) => Math.abs(r.dx) <= 2 && Math.abs(r.dy) <= 2)
+    .map((r) => {
+      const x = (r.dx + 2) * S;
+      const y = (r.dy + 2) * S;
+      const current = r === here;
+      const passages = r.exits
+        .map((d) => {
+          const [px, py, w, h] = [
+            [18, -8, 24, 16],
+            [52, 18, 16, 24],
+            [18, 52, 24, 16],
+            [-8, 18, 16, 24],
+          ][d];
+          return `<rect class="passage" x="${x + px}" y="${y + py}" width="${w}" height="${h}"/>`;
+        })
+        .join('');
+      return `<g class="room ${current ? 'here' : ''}"><rect class="floor" x="${x + 4}" y="${y + 4}" width="52" height="52" rx="3"/>${passages}${
+        r.landmark === null ? '' : iconAt(r.landmark, x + (current ? 7 : 11), y + (current ? 7 : 11), current ? 36 : 38)
+      }${r.sprung ? `<svg x="${x + 6}" y="${y + 34}" width="20" height="20" viewBox="0 0 48 48">${art.trap}</svg>` : ''}</g>`;
+    })
+    .join('');
+  const name = here.landmark === null ? null : art.LANDMARKS[here.landmark].name;
+  return `<main class="walk">
+    <svg class="dark" viewBox="0 0 300 300" role="img" aria-label="지나온 방"><defs><radialGradient id="glow"><stop offset="0" stop-color="#ffd98a" stop-opacity=".5"/><stop offset="1" stop-color="#ffd98a" stop-opacity="0"/></radialGradient></defs>${cells}<circle cx="150" cy="150" r="95" fill="url(#glow)" pointer-events="none"/><svg x="152" y="146" width="28" height="28" viewBox="0 0 48 48">${art.pawn}</svg></svg>
+    <p class="here-name" data-landmark="${here.landmark ?? ''}">${name ? `이 방에는 <b>${name}</b>` : '이 방에는 아무것도 없다'}</p>
+    <div class="dpad">${DIRS.map((d) => `<button data-act="move" data-dir="${d}" ${here.exits.includes(d) ? '' : 'disabled'}>${art.arrow(d)}</button>`).join('')}</div>
+  </main>`;
+}
+
+function board(map: FullMap, opts: { marker?: number; live?: boolean; pin?: number | null; trail?: number[] }): string {
+  const S = 40;
+  const at = (cell: number) => [(cell % map.cols) * S, Math.floor(cell / map.cols) * S];
+  const walls: string[] = [];
+  const cells = map.exits
+    .map((exits, cell) => {
+      const [x, y] = at(cell);
+      if (!(exits & 2)) walls.push(`M${x + S} ${y}v${S}`);
+      if (!(exits & 4)) walls.push(`M${x} ${y + S}h${S}`);
+      const trap = map.traps.includes(cell);
+      const sprung = map.sprung.includes(cell);
+      const mark = map.landmarks[cell];
+      return `<g data-cell="${cell}" data-exits="${exits}" data-trap="${trap && !sprung}" data-landmark="${mark ?? ''}" ${opts.trail ? '' : 'data-act="pin"'}><rect class="tile ${trap ? (sprung ? 'sprung' : 'danger') : ''}" x="${x}" y="${y}" width="${S}" height="${S}"/>${
+        mark === null ? '' : iconAt(mark, x + 6, y + 5, 29)
+      }${trap ? `<svg x="${x + 6}" y="${y + 5}" width="28" height="28" viewBox="0 0 48 48">${art.trap}</svg>` : ''}</g>`;
+    })
+    .join('');
+  const doors = map.doors
+    .map((cell, i) => {
+      const [x, y] = at(cell);
+      return `<g class="gate" data-door="${cell}"><rect x="${x + 8}" y="${y + S - 5}" width="24" height="10" rx="2"/><text x="${x + 20}" y="${y + S + 3}">${i + 1}</text></g>`;
+    })
+    .join('');
+  const token = (cell: number, cls: string, body: string) => {
+    const [x, y] = at(cell);
+    return `<svg class="${cls}" x="${x + 17}" y="${y + 1}" width="22" height="24" viewBox="0 0 48 48">${body}</svg>`;
+  };
+  const trail = opts.trail
+    ? `<path class="trail" d="M${opts.trail.map((c) => at(c).map((v) => v + S / 2).join(' ')).join('L')}"/>`
+    : '';
+  const marker = opts.marker === undefined ? '' : token(opts.marker, opts.live ? 'marker live' : 'marker', art.pawn);
+  const pin = opts.pin == null ? '' : token(opts.pin, 'pin', '<path d="M24 44C10 28 8 22 8 17a16 16 0 0 1 32 0c0 5-2 11-16 27z"/><circle cx="24" cy="17" r="6"/>');
+  return `<svg class="plan" viewBox="-3 -3 ${map.cols * S + 6} ${map.rows * S + 9}" data-marker="${opts.marker ?? ''}">${cells}${trail}<path class="walls" d="M0 0h${map.cols * S}v${map.rows * S}H0z${walls.join('')}"/>${doors}${pin}${marker}</svg>`;
+}
+
+function guide(view: GameView, local: LocalState): string {
+  const map = view.map!;
+  const picked = local.pin === null ? null : map.landmarks[local.pin];
+  const caption = map.live
+    ? '말이 있는 곳이 실시간으로 보인다.'
+    : local.pin === null
+      ? '말 표시는 마지막으로 확인한 위치. 방을 누르면 핀을 꽂을 수 있다.'
+      : `핀을 꽂은 방: <b>${picked === null ? '가구 없음' : art.LANDMARKS[picked].name}</b>`;
+  return `<main class="chart"><p class="caption">${caption}</p>${board(map, { marker: map.marker, live: map.live, pin: map.live ? null : local.pin })}</main>`;
+}
+
+function gearDevice(data: GearDevice): string {
+  return `<h2>태엽 자물쇠</h2><p>톱니 문양을 설명하고, 알려 준 방향으로 맞추자.</p>
+  <div class="gears">${data.gears
+    .map(
+      (g, i) =>
+        `<div class="gear-box" data-glyph="${g.glyph}" data-metal="${g.metal}">${art.gear(g.metal, g.glyph, g.dir)}${DIRS.map(
+          (d) => `<button class="d${d}" data-act="set" data-index="${i}" data-value="${d}" aria-pressed="${g.dir === d}">${art.arrow(d)}</button>`,
+        ).join('')}<span class="metal">${art.METAL_NAMES[g.metal]}</span></div>`,
+    )
+    .join('')}</div>${lever(data.gears.every((g) => g.dir !== null))}`;
+}
+
+const lever = (enabled: boolean) =>
+  `<button class="primary" data-act="lever" ${enabled ? '' : 'disabled'}>손잡이 당기기</button><p class="hint">부품을 맞추거나 손잡이를 당길 때마다 한 칸씩 다가온다.</p>`;
+
+function gearDecoder(data: GearDecoder): string {
+  const rules = [
+    data.oppositeMetal === null ? '' : `<li data-opposite="${data.oppositeMetal}"><b>${art.METAL_NAMES[data.oppositeMetal]}</b> 톱니는 표와 <b>정반대</b> 방향이다.</li>`,
+    data.extraTurnRow === null ? '' : `<li data-extra="${data.extraTurnRow}"><b>${['윗줄', '아랫줄'][data.extraTurnRow]}</b>의 톱니 두 개는 끝으로 <b>시계 방향 한 칸</b> 더 돌린다.</li>`,
+  ].join('');
+  return `<h2>태엽 해독서</h2><p>상대의 톱니에 새겨진 문양을 물어 찾자.</p><div class="paper"><div class="glyph-table">${data.table
+    .map((r) => `<div data-glyph="${r.glyph}" data-dir="${r.dir}">${art.glyph(r.glyph)}${art.arrow(r.dir)}</div>`)
+    .join('')}</div>${rules && `<ol class="rules">${rules}</ol>`}</div>`;
+}
+
+function lampDevice(data: LampDevice): string {
+  return `<h2>등대 신호</h2><p>깜빡이는 길이와 등의 모양을 말해 주자.</p>
+  <div class="lamps">${data.lamps
+    .map(
+      (l, i) =>
+        `<div class="lamp-box" data-pattern="${l.pattern.join('')}" data-square="${l.square}">${art.lampArt(l.square)}<div class="lenses">${art.LENS_NAMES.map(
+          (n, v) => `<button data-act="set" data-index="${i}" data-value="${v}" aria-pressed="${l.lens === v}">${art.lens(v)}<span>${n}</span></button>`,
+        ).join('')}</div></div>`,
+    )
+    .join('')}</div>${lever(data.lamps.every((l) => l.lens !== null))}`;
+}
+
+function lampDecoder(data: LampDecoder): string {
+  const rules = [
+    data.reversed ? '<li>이 저택의 신호는 <b>뒤에서부터</b> 읽는다.</li>' : '',
+    data.squareReadsNext ? '<li><b>각진 등</b>은 찾은 줄의 <b>바로 아랫줄</b> 렌즈를 쓴다. 맨 아래라면 맨 윗줄로 간다.</li>' : '',
+  ].join('');
+  return `<h2>신호 해독서</h2><p>등불이 길게, 짧게 어떻게 깜빡이는지 물어보자.</p><div class="paper" data-reversed="${data.reversed}" data-next="${data.squareReadsNext}"><div class="signal-table">${data.table
+    .map((r) => `<div data-pattern="${r.pattern.join('')}" data-lens="${r.lens}">${art.pulses(r.pattern)}${art.lens(r.lens)}<span>${art.LENS_NAMES[r.lens]}</span></div>`)
+    .join('')}</div>${rules && `<ol class="rules">${rules}</ol>`}</div>`;
+}
+
+function door(view: GameView): string {
+  const { side, data } = view.puzzle!;
+  const body =
+    side === 'device'
+      ? data.kind === 'gears'
+        ? gearDevice(data)
+        : lampDevice(data)
+      : data.kind === 'gears'
+        ? gearDecoder(data)
+        : lampDecoder(data);
+  return `<main class="puzzle">${body}</main>`;
+}
+
+function gettingReady(view: GameView): string {
+  const again = view.event?.kind === 'timeout';
+  return `<main class="center final-gate"><p class="hint">마지막 문</p><h2>자정의 시계</h2>
+    <p>${again ? '종이 다시 감겼다. 문제도 새로 바뀌었다.' : `아낀 ${view.savedTurns}턴이 시간이 되었다.`}</p>
+    <strong class="countdown">${FINAL_DOOR.seconds}<small>초</small>${view.bonusSeconds ? ` + ${view.bonusSeconds}<small>초</small>` : ''}</strong>
+    <p>시계와 종탑이 한꺼번에 움직인다.<br>${
+      view.role === 'mover' ? '당신은 시곗바늘을 맞추고, 상대에게 종의 순서를 읽어 준다.' : '당신은 종을 울리고, 상대에게 시각을 읽어 준다.'
+    }</p>
+    <p class="hint">틀리면 ${FINAL_DOOR.wrongAnswerSeconds}초가 사라진다.</p>${readyButton(view, '시작하기')}</main>`;
+}
+
+const timeOf = (hour: number, minute: number) => `${hour === 0 ? 12 : hour}시 ${String(minute * 5).padStart(2, '0')}분`;
+
+function final(view: GameView, local: LocalState): string {
+  const timer = '<div class="timer"><b id="timer"></b><span class="bar"><i id="timer-bar"></i></span></div>';
+  if (!view.final) return `${timer}<main class="center"><h2>시간이 멈췄다</h2><p>상대가 돌아오면 바로 이어진다.</p></main>`;
+  const solved = (text: string) => `<p class="solved">${text}</p>`;
+  let mine: string;
+  let theirs: string;
+  if (view.final.side === 'clock') {
+    const { clock, bells } = view.final;
+    const face = Array.from({ length: 12 }, (_, i) => {
+      const a = (i * Math.PI) / 6;
+      const [x, y] = [100 + Math.sin(a) * 77, 100 - Math.cos(a) * 77];
+      return `<g class="numeral" role="button" tabindex="0" aria-label="${local.hand === 'hour' ? `${i || 12}시` : `${i * 5}분`}" data-act="hand" data-value="${i}"><circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="19"/><text x="${x.toFixed(1)}" y="${(y + 5).toFixed(1)}">${local.hand === 'hour' ? i || 12 : i * 5}</text></g>`;
+    }).join('');
+    mine = clock.done
+      ? solved('시계가 맞았다')
+      : `<div class="clock" data-moth="${clock.moth}" data-pendulum="${clock.pendulum}" data-hour="${clock.hour}" data-minute="${clock.minute}">
+        <svg viewBox="0 0 200 200" class="dial"><circle class="face" cx="100" cy="100" r="98"/>${face}<path class="hand-h ${local.hand === 'hour' ? 'on' : ''}" d="M100 100V62" transform="rotate(${clock.hour * 30} 100 100)"/><path class="hand-m ${local.hand === 'minute' ? 'on' : ''}" d="M100 100V46" transform="rotate(${clock.minute * 30} 100 100)"/><circle class="pivot" cx="100" cy="100" r="5"/></svg>
+        <div class="clock-side"><figure>${art.moth(clock.moth)}<figcaption>나방 문양</figcaption></figure>
+        <figure><svg viewBox="0 0 48 48" class="art"><path d="M8 5h32M24 5 ${clock.pendulum === 'left' ? 11 : 37} 36"/><circle class="f" cx="${clock.pendulum === 'left' ? 11 : 37}" cy="37" r="6"/></svg><figcaption>추가 멈춘 쪽</figcaption></figure></div></div>
+        <div class="hands"><button data-act="pick" data-value="hour" aria-pressed="${local.hand === 'hour'}">시침</button><button data-act="pick" data-value="minute" aria-pressed="${local.hand === 'minute'}">분침</button><button class="primary" data-act="clock">${timeOf(clock.hour, clock.minute)} 확정</button></div>`;
+    theirs = bells.done
+      ? solved('종이 모두 울렸다')
+      : `<div class="paper"><h3>종의 순서 <small>상대에게 벽지 무늬를 묻자</small></h3><div class="bell-table">${bells.table
+          .map((r) => `<div data-wallpaper="${r.wallpaper}" data-order="${r.order.join('')}">${art.wallpaper(r.wallpaper)}<ol>${r.order.map((b) => `<li>${art.BELL_NAMES[b]}</li>`).join('')}</ol></div>`)
+          .join('')}</div></div>`;
+  } else {
+    const { clock, bells } = view.final;
+    mine = bells.done
+      ? solved('종이 모두 울렸다')
+      : `<div class="belfry" data-wallpaper="${bells.wallpaper}" data-round="${bells.round}" data-rung="${bells.rung.length}"><div class="wall">${art.wallpaper(bells.wallpaper)}<p>종탑의 벽지<br><small>${bells.rounds}번 가운데 ${bells.round + 1}번째</small></p></div>
+        <div class="bells">${art.BELL_NAMES.map((n, b) => `<button data-act="bell" data-value="${b}" ${bells.rung.includes(b) ? 'disabled' : ''}>${art.bell(b)}<span>${n}</span></button>`).join('')}</div></div>`;
+    theirs = clock.done
+      ? solved('시계가 맞았다')
+      : `<div class="paper"><h3>시각표 <small>상대에게 나방 문양을 묻자</small></h3><div class="moth-table">${clock.table
+          .map((r) => `<div data-moth="${r.moth}" data-hour="${r.hour}" data-minute="${r.minute}">${art.moth(r.moth)}<b>${timeOf(r.hour, r.minute)}</b></div>`)
+          .join('')}</div>${
+          clock.oppositeSide
+            ? `<p class="rules" data-opposite="${clock.oppositeSide}">추가 <b>${clock.oppositeSide === 'left' ? '왼쪽' : '오른쪽'}</b>에 멈춰 있으면 시침만 <b>정반대</b>로 돌린다. (6시간 차이)</p>`
+            : ''
+        }</div>`;
+  }
+  return `${timer}<main class="last">${mine}${theirs}</main>`;
+}
+
+function won(view: GameView, r: GameResult): string {
+  const row = (name: string, value: string) => `<div><dt>${name}</dt><dd>${value}</dd></div>`;
+  return `<main class="result"><p class="hint" lang="en">${view.difficulty}</p><h2>${r.title}</h2><p>${r.line}</p>
+    <dl>${row('걸린 시간', clockText(r.seconds))}${row('남은 하트', `${r.hearts} / ${r.maxHearts}`)}${row('이동', `${r.moves}칸`)}${row('밟은 함정', `${r.trapsHit}개`)}${row('집주인에게 잡힘', `${r.catches}번`)}${row('시간 초과', `${r.timeouts}번`)}${row('아낀 턴', `${r.savedTurns}턴 (+${r.bonusSeconds}초)`)}${row('문이 열린 순간', `${r.finalSecondsLeft}초 남음`)}</dl>
+    <h3>둘이 지나온 길</h3>${board(r.map, { trail: r.trail })}
+    ${readyButton(view, '역할 바꿔 다시 하기')}${leave}</main>`;
+}
+
+const lost = (view: GameView) =>
+  `<main class="center">${art.landlord}<h2>자정이 되었다</h2><p>“늦었군요. 방은 많으니 천천히 쉬다 가시지요.”</p><p class="hint">같은 역할로, 새 지도에서 다시 시작한다.</p>${readyButton(view, '다시 도전하기')}${leave}</main>`;
+
+export function game(view: GameView, local: LocalState): string {
+  const banner =
+    view.partner.joined && !view.partner.online
+      ? view.rejoinRequest
+        ? '<div class="banner" role="alertdialog" aria-label="재입장 요청"><p>새 기기가 상대의 자리로 들어오려고 해요.</p><button class="primary" data-act="admit">상대가 맞아요</button><button data-act="deny">아니에요</button></div>'
+        : '<div class="banner" role="alert"><p>상대의 연결이 끊겼다. 돌아올 때까지 잠시 멈춘다.</p></div>'
+      : '';
+  switch (view.phase) {
+    case 'lobby':
+      return banner + lobby(view);
+    case 'won':
+      return banner + won(view, view.result!);
+    case 'lost':
+      return banner + lost(view);
+    case 'explore':
+      return header(view) + banner + (view.role === 'mover' ? explore(view) : guide(view, local));
+    case 'door':
+      return header(view) + banner + door(view);
+    case 'ready':
+      return header(view) + banner + gettingReady(view);
+    case 'final':
+      return header(view) + banner + final(view, local);
+  }
+}

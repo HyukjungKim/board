@@ -1,0 +1,126 @@
+import { DIFFICULTIES, RANKS } from '../shared/config';
+import type { Dir, FinalView, FullMap, GameResult, GameView, PuzzleView, RoomCell, Seat } from '../shared/protocol';
+import { deviceRole, roleOf, type GameState } from './engine';
+import { DIRS } from './map';
+
+export interface Presence {
+  code: string;
+  joined: [boolean, boolean];
+  online: [boolean, boolean];
+  rejoinRequest: boolean;
+}
+
+/** 뒤집힌 지도에서는 이동 담당의 방향이 안내 담당과 반대다. */
+export function toMansionDir(state: GameState, dir: Dir): Dir {
+  return DIFFICULTIES[state.difficulty].flippedView ? (((dir + 2) % 4) as Dir) : dir;
+}
+
+function moverRooms(state: GameState): RoomCell[] {
+  const { map, pos, section } = state;
+  const { cols } = map;
+  const size = map.exits.length / map.entries.length;
+  const sign = DIFFICULTIES[state.difficulty].flippedView ? -1 : 1;
+  return state.visited
+    .filter((cell) => Math.floor(cell / size) === section)
+    .map((cell) => ({
+      dx: sign * ((cell % cols) - (pos % cols)) + 0,
+      dy: sign * (Math.floor(cell / cols) - Math.floor(pos / cols)) + 0,
+      exits: DIRS.filter((dir) => map.exits[cell] & (1 << dir)).map((dir) => toMansionDir(state, dir)).sort(),
+      landmark: map.landmarks[cell],
+      sprung: state.sprung.includes(cell),
+    }));
+}
+
+function fullMap(state: GameState): FullMap {
+  const { cols, rows, exits, landmarks, traps, entries, doors } = state.map;
+  return { cols, rows, exits, landmarks, traps, sprung: state.sprung, entries, doors };
+}
+
+function puzzleView(state: GameState, seat: Seat): PuzzleView {
+  const puzzle = state.section === 0 ? state.gears : state.lamps;
+  return roleOf(state, seat) === deviceRole(state.section)
+    ? { side: 'device', data: puzzle.device }
+    : { side: 'decoder', data: puzzle.decoder };
+}
+
+function finalView(state: GameState, seat: Seat): FinalView {
+  const { clock, clockDecoder, bells, bellDecoder } = state.final;
+  if (roleOf(state, seat) === 'mover') return { side: 'clock', clock, bells: { ...bellDecoder, done: bells.done } };
+  return {
+    side: 'bells',
+    clock: { ...clockDecoder, done: clock.done },
+    bells: {
+      wallpaper: bells.wallpapers[Math.min(bells.round, bells.wallpapers.length - 1)],
+      rung: bells.rung,
+      round: bells.round,
+      rounds: bells.wallpapers.length,
+      done: bells.done,
+    },
+  };
+}
+
+function result(state: GameState): GameResult {
+  const maxHearts = DIFFICULTIES[state.difficulty].hearts;
+  const rank = RANKS.find((r) => maxHearts - state.hearts <= r.maxHeartsLost)!;
+  return {
+    title: rank.title,
+    line: rank.line,
+    seconds: Math.round((state.stats.endedAt - state.stats.startedAt) / 1000),
+    moves: state.stats.moves,
+    hearts: state.hearts,
+    maxHearts,
+    trapsHit: state.stats.trapsHit,
+    catches: state.stats.catches,
+    timeouts: state.stats.timeouts,
+    savedTurns: state.savedTurns,
+    bonusSeconds: state.bonusSeconds,
+    finalSecondsLeft: Math.floor(state.timer.remainingMs / 1000),
+    map: fullMap(state),
+    trail: state.trail,
+  };
+}
+
+/** 한 자리에 보낼 정보. 상대 역할만 알아야 하는 것은 여기서 아예 넣지 않는다. */
+export function viewFor(state: GameState, seat: Seat, presence: Presence, now: number): GameView {
+  const other = (1 - seat) as Seat;
+  const role = roleOf(state, seat);
+  const settings = DIFFICULTIES[state.difficulty];
+  const view: GameView = {
+    code: presence.code,
+    seat,
+    role,
+    difficulty: state.difficulty,
+    phase: state.phase,
+    round: state.round,
+    section: state.section,
+    hearts: state.hearts,
+    maxHearts: settings.hearts,
+    gap: state.gap,
+    gapMax: state.gapMax,
+    savedTurns: state.savedTurns,
+    bonusSeconds: state.bonusSeconds,
+    ready: { me: state.ready[seat], partner: state.ready[other] },
+    partner: { joined: presence.joined[other], online: presence.online[other] },
+    rejoinRequest: presence.rejoinRequest,
+    event: state.event,
+  };
+  if (state.phase === 'explore') {
+    if (role === 'mover') view.rooms = moverRooms(state);
+    else {
+      view.map = {
+        ...fullMap(state),
+        marker: settings.guideSeesPosition ? state.pos : state.marker,
+        live: settings.guideSeesPosition,
+      };
+    }
+  }
+  if (state.phase === 'door') view.puzzle = puzzleView(state, seat);
+  if (state.phase === 'final') {
+    const paused = state.timer.endsAt === null;
+    view.timer = { paused, remainingMs: paused ? state.timer.remainingMs : Math.max(0, state.timer.endsAt! - now) };
+    // 멈춘 동안 풀지 못하도록 퍼즐을 보내지 않는다.
+    if (!paused) view.final = finalView(state, seat);
+  }
+  if (state.phase === 'won') view.result = result(state);
+  return view;
+}

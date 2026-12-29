@@ -1,0 +1,46 @@
+import { DIFFICULTIES, type Difficulty } from '../../src/shared/config';
+import type { Action, Dir, Seat } from '../../src/shared/protocol';
+import { act, createGame, deviceRole, roleOf, type GameState } from '../../src/game/engine';
+import { DIRS, distances, neighbor } from '../../src/game/map';
+import { solveBells, solveClock, solveGears, solveLamps } from '../../src/game/puzzles';
+
+export const LEVELS = Object.keys(DIFFICULTIES) as Difficulty[];
+export const seatOf = (g: GameState, role: 'mover' | 'guide') => (roleOf(g, 0) === role ? 0 : 1) as Seat;
+export const NOW = 1_000_000;
+
+export function must(g: GameState, seat: Seat, action: Action, now = NOW): GameState {
+  const next = act(g, seat, action, now, 77);
+  if (!next) throw new Error(`거절된 행동: ${JSON.stringify(action)} (${g.phase})`);
+  return next;
+}
+export const bothReady = (g: GameState, now = NOW) => must(must(g, 0, { t: 'ready' }, now), 1, { t: 'ready' }, now);
+export const started = (level: Difficulty, seed: number) => bothReady(createGame(level, seed));
+
+/** 함정을 피하는 다음 한 걸음 */
+export function safeDir(g: GameState): Dir {
+  const live = new Set(g.map.traps.filter((t) => !g.sprung.includes(t)));
+  const dist = distances(g.map.exits, g.map.doors[g.section], live);
+  return DIRS.filter((d) => g.map.exits[g.pos] & (1 << d)).find((d) => dist.get(neighbor(g.pos, d)) === dist.get(g.pos)! - 1)!;
+}
+export function walk(g: GameState): GameState {
+  while (g.phase === 'explore') g = must(g, seatOf(g, 'mover'), { t: 'move', dir: safeDir(g) });
+  return g;
+}
+export function openDoor(g: GameState): GameState {
+  const seat = seatOf(g, deviceRole(g.section));
+  const answer: number[] = g.section === 0 ? solveGears(g.gears) : solveLamps(g.lamps);
+  answer.forEach((value, index) => (g = must(g, seat, { t: 'set', index, value })));
+  return must(g, seat, { t: 'lever' });
+}
+export const toFinal = (g: GameState) => walk(openDoor(walk(openDoor(walk(g)))));
+export function solveFinal(g: GameState, now = NOW): GameState {
+  const mover = seatOf(g, 'mover');
+  const { hour, minute } = solveClock(g.final);
+  g = must(g, mover, { t: 'hand', hand: 'hour', value: hour }, now);
+  g = must(g, mover, { t: 'hand', hand: 'minute', value: minute }, now);
+  g = must(g, mover, { t: 'clock' }, now);
+  for (let r = 0; r < g.final.bells.wallpapers.length; r++) {
+    for (const bell of solveBells(g.final, r)) g = must(g, (1 - mover) as Seat, { t: 'bell', bell }, now);
+  }
+  return g;
+}
