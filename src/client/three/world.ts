@@ -1,6 +1,9 @@
 import type { Dir, GameView } from '../../shared/protocol';
 import { BoardScene, type BoardState } from './board';
 import { DeviceScene } from './device';
+import { GardenScene } from './garden';
+import { GardenEnd } from './garden-end';
+import { GardenTable } from './garden-table';
 import { HomeScene } from './home';
 import { Stage, type Play } from './stage';
 import { WalkScene } from './walk';
@@ -33,12 +36,13 @@ export class World {
     return play;
   }
 
-  sync(view: GameView | null, { pin, close }: { pin: number | null; close: boolean }, app: HTMLElement): void {
+  sync(view: GameView | null, { pin, close, sheet }: { pin: number | null; close: boolean; sheet: boolean }, app: HTMLElement): void {
     this.stage.focus(app.querySelector<HTMLElement>('.viewport'));
     if (!view) {
       this.use('home', () => new HomeScene());
       return;
     }
+    if (view.chapter === 2 && (view.phase === 'explore' || view.phase === 'won')) return this.garden(view, pin, close, sheet);
     const moverSeat = view.role === 'mover' ? view.seat : 1 - view.seat;
     if (view.phase === 'explore' && view.rooms) {
       this.use(`walk:${view.round}:${view.section}`, () => {
@@ -66,7 +70,37 @@ export class World {
       return;
     }
     const dark = view.phase === 'lost';
-    this.use(`device:${view.section}:${dark}`, () => new DeviceScene(view.section, dark)).sync(app);
+    const section = view.chapter === 2 ? 1 : view.section;
+    this.use(`device:${section}:${dark}`, () => new DeviceScene(section, dark)).sync(app);
+  }
+
+  private garden(view: GameView, pin: number | null, close: boolean, sheet: boolean): void {
+    if (view.phase === 'won') {
+      this.use(`end:${view.round}`, () => new GardenEnd());
+      return;
+    }
+    const chart = view.chart!;
+    if (sheet) {
+      this.use(`table:${view.round}:${view.section}:${view.seat}`, () => {
+        const scene = new GardenTable(1 - view.seat, view.section, { chart, pin });
+        scene.onCell = (cell) => this.onCell(cell);
+        return scene;
+      }).sync({ chart, pin: chart.marker === null ? pin : null });
+      return;
+    }
+    this.use(`garden:${view.round}:${view.section}:${view.seat}`, () => {
+      const scene = new GardenScene(view.seat, view.section);
+      scene.onMove = (dir) => this.onMove(dir);
+      scene.onInspect = () => this.onInspect();
+      scene.onValve = () => this.onValve();
+      return scene;
+    }).sync(view, close);
+  }
+
+  /** 마지막 수문의 손잡이를 당기는 몸짓 */
+  pull(key: string): void {
+    const { play } = this.stage;
+    if (play instanceof DeviceScene) play.pull(key);
   }
 
   /** 버튼으로 움직였을 때도 장면이 방향을 알게 한다. */
@@ -77,7 +111,7 @@ export class World {
 
   effect(kind: string): void {
     this.stage.play?.effect?.(kind);
-    if (kind === 'trap') this.stage.rumble(0.45);
+    if (kind === 'trap' || kind === 'swept') this.stage.rumble(0.45);
     if (kind === 'wrong' || kind === 'finalWrong') this.stage.rumble(0.14);
   }
 

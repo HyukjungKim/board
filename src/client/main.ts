@@ -167,7 +167,7 @@ function onView(from: Desk, next: GameView): void {
   setMusic();
   render();
   if (heard) {
-    world?.effect(heard);
+    world?.effect(heard === 'swept' && !next.event!.mine ? 'valve' : heard);
     ({ trap: sound.play.trap, caught: sound.play.caught, wrong: sound.play.wrong, finalWrong: sound.play.wrong, timeout: sound.play.lose, door: sound.play.door, halfDone: sound.play.half, swept: sound.play.swept, valve: sound.play.valve })[heard]();
   }
 }
@@ -323,6 +323,7 @@ function perform(el: HTMLElement): void {
     case 'valve':
       return desk?.link?.send({ t: 'valve' });
     case 'pour':
+      world?.pull(el.querySelector<HTMLElement>('.slot')!.dataset.key!);
       return desk?.link?.send({ t: 'pour', handle: Number(value) });
     case 'create':
       return void create(el as HTMLButtonElement);

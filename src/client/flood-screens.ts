@@ -96,7 +96,7 @@ export function explore(view: GameView, local: LocalState): string {
     }${glyph === null ? '' : `<span class="enamel">${art.mark(glyph)}</span>`}</div>${local.close && prop !== null ? `<div class="closeup" data-act="inspect"><img src="${art.portrait(prop)}" alt="핀을 꽂은 방의 가구"></div>` : ''}</main>`;
   }
   const gate = view.atGate!;
-  const status = gate.me ? '수문 앞이다. 상대가 제 수문에 닿아야 열린다.' : gate.partner ? '상대는 수문 앞에서 기다린다.' : '';
+  const status = gate.me ? '수문 앞이다. 상대를 기다리자.' : gate.partner ? '상대는 수문 앞에서 기다린다.' : '';
   return `<main class="walk garden-walk" data-landmark="${landmark ?? ''}" data-close="${local.close}" data-water="${here.water}" data-wet="${here.wet!.join('')}" data-valve="${valve?.mark ?? ''}" data-here="${valve?.here ?? ''}" data-gate="${here.gate ?? false}">${flip}
     ${!local.flat ? '<div class="viewport"></div>' : local.close && landmark !== null ? `<img class="dark" data-act="inspect" src="${art.portrait(landmark)}" alt="방에 있는 가구">` : flatRooms(view)}
     ${status && `<p class="here-name">${status}</p>`}

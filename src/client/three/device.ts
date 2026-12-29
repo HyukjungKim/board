@@ -2,7 +2,10 @@ import * as THREE from 'three';
 import type { Pulse } from '../../shared/protocol';
 import { BELL_MARKS, GLYPH_BODIES, mothBody } from '../art';
 import { isLit } from '../blink';
+import { GREENHOUSE } from '../../shared/config';
 import { hero, landlord, type Figure } from './figures';
+import { around } from './props-families';
+import { flow, plate, pool, setLevel } from './water';
 import { damp, dispose, halo, Kit, paint } from './kit';
 import { addDust, addLights, svgTexture } from './light';
 import { THEMES } from './room';
@@ -14,6 +17,8 @@ interface Model {
   /** 모형의 너비와 높이. 요소 안에 꽉 차게 맞춘다. */
   extent: [number, number];
   update(data: DOMStringMap, time: number, dt: number): void;
+  /** 손잡이를 당겼을 때 */
+  pull?(): void;
 }
 
 const BRASS = '#d9a441';
@@ -205,6 +210,93 @@ function bellModel(data: DOMStringMap): Model {
   };
 }
 
+/** 놋쇠 받침에 나란히 선 유리 수조 셋. 금빛 고리가 맞춰야 할 높이다. */
+function tanksModel(data: DOMStringMap): Model {
+  const size = GREENHOUSE.tankSize;
+  const step = 0.2;
+  const k = new Kit();
+  k.box([2.5, 0.16, 0.62], '#6b3f2a', [0, -0.66, 0], { finish: 'wood', r: 0.05 }).box([2.4, 0.04, 0.5], BRASS, [0, -0.57, 0], { finish: 'metal', r: 0.012 });
+  for (let i = 0; i < 11; i++) k.ball(0.022, BRASS, [-1.15 + i * 0.23, -0.66, 0.315], { finish: 'metal' });
+  // 수조를 잇는 관
+  for (const x of [-0.4, 0.4]) {
+    k.tube(0.05, 0.05, 0.3, '#a8763a', [x, -0.48, 0], { turn: [0, 0, Math.PI / 2], finish: 'metal' }).tube(0.075, 0.075, 0.07, BRASS, [x, -0.48, 0], { turn: [0, 0, Math.PI / 2], finish: 'metal' });
+    k.ring(0.075, 0.014, '#c8483c', [x, -0.36, 0], { turn: [Math.PI / 2, 0, 0], finish: 'china' }).tube(0.012, 0.012, 0.1, BRASS, [x, -0.42, 0], { finish: 'metal' });
+  }
+  k.wire([[-0.8, 0.56, -0.05], [-0.8, 0.74, -0.1], [0, 0.8, -0.14], [0.8, 0.74, -0.1], [0.8, 0.56, -0.05]], 0.036, '#a8763a', { finish: 'metal' });
+  const root = new THREE.Group();
+  const waters: THREE.Mesh[] = [];
+  const rings: THREE.Group[] = [];
+  for (let i = 0; i < 3; i++) {
+    const x = (i - 1) * 0.8;
+    k.tube(0.29, 0.31, 0.07, BRASS, [x, -0.53, 0], { finish: 'metal', sides: 36 }).lathe([[0.25, 0], [0.29, 0.01], [0.28, 0.05], [0.16, 0.12], [0.05, 0.14], [0, 0.14]], BRASS, [x, 0.54, 0], { finish: 'metal', sides: 36 });
+    k.tube(0.262, 0.262, 1.06, '#d5f6ff', [x, 0.02, 0], { finish: 'glass', sides: 36 });
+    around(4, (a, b) => k.tube(0.014, 0.014, 1.06, BRASS, [x + (a + b) * 0.2, 0.02, (b - a) * 0.2], { finish: 'metal', sides: 8 }));
+    for (let t = 0; t <= size; t++) k.box([t % size ? 0.07 : 0.1, 0.012, 0.01], '#fff4cf', [x - 0.13, -0.49 + t * step, 0.262], { r: 0, finish: 'glow' });
+    const water = pool(0.36, 0.36);
+    water.position.x = x;
+    const holder = new THREE.Group();
+    holder.position.y = -0.49;
+    holder.add(water);
+    root.add(holder);
+    waters.push(water);
+    const ring = new Kit();
+    ring.ring(0.285, 0.021, '#ffd35c', [0, 0, 0], { turn: [Math.PI / 2, 0, 0], finish: 'glow' });
+    for (const s of [-1, 1]) ring.slab([[s * 0.31, 0], [s * 0.4, 0.055], [s * 0.4, -0.055]], 0.03, '#ffd35c', [0, 0, 0.05], { finish: 'glow', bevel: 0.004 });
+    const g = ring.build();
+    g.position.x = x;
+    root.add(g);
+    rings.push(g);
+  }
+  root.add(k.build());
+  root.rotation.x = 0.1;
+  const levels = data.tanks!.split(',').map(Number);
+  const goals = data.target!.split(',').map(Number);
+  return {
+    root,
+    extent: [2.62, 1.66],
+    update(d, t, dt) {
+      flow(t);
+      const now = d.tanks!.split(',').map(Number);
+      const target = d.target!.split(',').map(Number);
+      for (let i = 0; i < 3; i++) {
+        levels[i] = damp(levels[i], now[i], 5, dt);
+        goals[i] = damp(goals[i], target[i], 8, dt);
+        setLevel(waters[i], levels[i] * step);
+        rings[i].position.y = -0.49 + goals[i] * step;
+      }
+    },
+  };
+}
+
+/** 문양을 새긴 법랑 손잡이. 누르면 아래로 당겨진다. */
+function handleModel(data: DOMStringMap): Model {
+  const k = new Kit();
+  k.box([0.92, 0.2, 0.12], '#6b3f2a', [0, 0.5, -0.05], { finish: 'wood', r: 0.04 }).box([0.5, 0.12, 0.14], BRASS, [0, 0.5, -0.03], { finish: 'metal' });
+  for (const s of [-1, 1]) k.ball(0.035, BRASS, [s * 0.36, 0.5, 0.02], { finish: 'metal' });
+  const arm = new Kit();
+  for (let i = 0; i < 5; i++) arm.ring(0.038, 0.012, BRASS, [0, 0.42 - i * 0.056, 0], { turn: [0, i % 2 ? Math.PI / 2 : 0, 0], scale: [0.75, 1, 1], finish: 'metal' });
+  arm.lathe([[0, 0], [0.33, 0], [0.38, 0.04], [0.385, 0.08], [0.35, 0.11], [0, 0.1]], '#2f6f8a', [0, -0.2, -0.05], { turn: [Math.PI / 2, 0, 0], finish: 'china', sides: 40 }).ring(0.36, 0.026, BRASS, [0, -0.2, 0.045], { finish: 'metal' });
+  around(8, (x, y) => arm.ball(0.022, '#ffe08a', [x * 0.36, -0.2 + y * 0.36, 0.068], { finish: 'metal' }));
+  const mark = plate(Number(data.mark), 0.66);
+  mark.position.set(0, -0.2, 0.065);
+  const swing = arm.build();
+  swing.add(mark);
+  const root = new THREE.Group();
+  root.add(k.build(), swing);
+  let power = 0;
+  const phase = Number(data.mark);
+  return {
+    root,
+    extent: [1, 1.24],
+    update(_d, t, dt) {
+      power = damp(power, 0, 5, dt);
+      swing.position.y = -power * 0.16;
+      swing.rotation.z = Math.sin(t * 1.3 + phase) * 0.022 + Math.sin(t * 24) * power * 0.05;
+    },
+    pull: () => void (power = 1),
+  };
+}
+
 function figureModel(figure: Figure, height: number, spin = 0): Model {
   const root = new THREE.Group();
   figure.root.position.y = -height / 2;
@@ -232,6 +324,8 @@ const BUILDERS: Record<string, (d: DOMStringMap) => Model> = {
   moth: (d) => medalModel(svgTexture(mothBody(Number(d.moth)), '#3a1c2c', 2.2)),
   pendulum: pendulumModel,
   bell: bellModel,
+  tanks: tanksModel,
+  handle: handleModel,
   hero: (d) => figureModel(hero(Number(d.seat)), 1.4),
   landlord: () => figureModel(landlord(), 2.6, 1),
 };
@@ -303,6 +397,10 @@ export class DeviceScene implements Play {
       this.models.set(key!, model);
       this.scene.add(model.root);
     }
+  }
+
+  pull(key: string): void {
+    this.models.get(key)?.pull?.();
   }
 
   framing(): Framing {

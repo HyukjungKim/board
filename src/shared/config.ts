@@ -118,8 +118,8 @@ export interface FloodConfig {
 }
 export const FLOOD: Record<Difficulty, FloodConfig> = {
   Easy: { canals: 2, landmarks: 5, minValves: 2, searchTurns: 0, similarMarks: false, tornLines: 4, similarTears: false, tankRounds: 1, tankPours: 3, tankSpare: 3, handles: 3 },
-  Normal: { canals: 3, landmarks: 6, minValves: 3, searchTurns: 6, similarMarks: true, tornLines: 5, similarTears: true, tankRounds: 2, tankPours: 3, tankSpare: 2, handles: 3 },
-  Hard: { canals: 4, landmarks: 7, minValves: 4, searchTurns: 6, similarMarks: true, tornLines: 6, similarTears: true, tankRounds: 3, tankPours: 3, tankSpare: 1, handles: 4 },
+  Normal: { canals: 3, landmarks: 6, minValves: 3, searchTurns: 3, similarMarks: true, tornLines: 5, similarTears: true, tankRounds: 2, tankPours: 3, tankSpare: 2, handles: 3 },
+  Hard: { canals: 4, landmarks: 7, minValves: 4, searchTurns: 5, similarMarks: true, tornLines: 6, similarTears: true, tankRounds: 3, tankPours: 3, tankSpare: 1, handles: 4 },
 };
 export const GREENHOUSE = {
   cols: 4,

@@ -46,9 +46,9 @@ const DIFFICULTY_LINES: Record<Chapter, Record<Difficulty, string>> = {
     Hard: '두 지도가 서로 뒤집히고, 통로가 더 무너지고, 해독서는 얼룩졌다.',
   },
   2: {
-    Easy: '상대의 위치와 물이 도면에 계속 보인다.',
-    Normal: '서로 어디에 있는지 모른다. 물길이 늘고 문양이 닮았다.',
-    Hard: '방향까지 서로 뒤집히고, 물길은 넷, 일기는 물에 번졌다.',
+    Easy: '상대의 자리와 물이 도면에 보인다.',
+    Normal: '서로 어디에 있는지 모른다.',
+    Hard: '도면이 뒤집히고, 일기는 물에 번졌다.',
   },
 };
 
@@ -57,12 +57,11 @@ export function home(local: LocalState, back: string | null, notice: string): st
   ${local.flat ? art.mansion() : '<div class="viewport"></div>'}
   <div class="home-body">
     <h1>거꾸로 저택</h1>
-    <p class="lead">저택은 지붕을 아래로 하고 하늘에 매달려 있다.</p>
+    <p class="lead">${CHAPTERS[local.chapter].line}</p>
     ${notice ? `<p class="notice" role="alert">${notice}</p>` : ''}
     ${back ? `<button class="primary" data-act="enter" data-code="${back}">${back}번 방으로 돌아가기</button>` : ''}
-    <fieldset class="chapters"><legend>장</legend>
+    <fieldset class="chapters"><legend class="sr">장</legend>
       ${([1, 2] as Chapter[]).map((c) => `<button type="button" data-act="chapter" data-value="${c}" aria-pressed="${c === local.chapter}"><small>${c}장</small> ${CHAPTERS[c].name}</button>`).join('')}
-      <p>${CHAPTERS[local.chapter].line}</p>
     </fieldset>
     <fieldset class="difficulty"><legend>난이도</legend>
       ${(Object.keys(DIFFICULTIES) as Difficulty[])

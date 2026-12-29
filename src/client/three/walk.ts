@@ -8,7 +8,7 @@ import { addProp, propBox } from './props';
 import { addRoom, addRubble, addTrap, CELL, floorGeometry, floorMaterial, THEMES } from './room';
 import type { Framing, Play, Stage } from './stage';
 
-const STEP: [number, number][] = [
+export const STEP: [number, number][] = [
   [0, -1],
   [1, 0],
   [0, 1],
@@ -18,7 +18,7 @@ const STEP: [number, number][] = [
 const STAND = new THREE.Vector3(0.5, 0, 0.45);
 
 /** 통로와 화살표를 막지 않으면서 가장 크게 보이는 가구의 자리 */
-function placeProp(id: number): { box: THREE.Box3; at: [number, number, number]; scale: number } {
+export function placeProp(id: number): { box: THREE.Box3; at: [number, number, number]; scale: number } {
   const box = propBox(id);
   const size = box.getSize(new THREE.Vector3());
   const scale = Math.min(1.12, 0.96 / size.x, 0.9 / size.z, 1.35 / size.y);
@@ -29,9 +29,9 @@ function placeProp(id: number): { box: THREE.Box3; at: [number, number, number];
   place(box.max);
   return { box, at, scale };
 }
-const key = (x: number, y: number) => `${x},${y}`;
+export const key = (x: number, y: number) => `${x},${y}`;
 
-interface Node {
+export interface Node {
   cell: RoomCell;
   group: THREE.Group;
   born: number;
@@ -43,37 +43,38 @@ export class WalkScene implements Play {
   onMove: (dir: Dir) => void = () => {};
   onInspect: () => void = () => {};
   /** 지금 방의 가구가 차지하는 자리와, 그것을 가까이 보고 있는지 */
-  private prop: THREE.Box3 | null = null;
-  private close = false;
+  protected prop: THREE.Box3 | null = null;
+  protected close = false;
   /** 방 가운데를 따라가는 점. 카메라가 이 점을 본다. */
-  private base = new THREE.Vector3();
-  private aside = 1;
-  private nodes = new Map<string, Node>();
-  private at = { x: 0, y: 0 };
-  private expected: Dir | null = null;
-  private player: Figure;
-  private ghost: Figure = landlord();
-  private light = new THREE.SpotLight('#ffcf8d', 90, 14, 0.62, 0.75, 1.5);
-  private glow = new THREE.PointLight('#ffb65c', 5, 5, 1.6);
-  private path: THREE.Vector3[] = [];
-  private walked = 1;
-  private from = new THREE.Vector3();
-  private heading = 0;
-  private arrows: { group: THREE.Group; dir: Dir }[] = [];
-  private arrowRoot = new THREE.Group();
-  private dust: (t: number) => void;
-  private gap = 99;
-  private haunt = 0;
-  private lunge = 0;
-  private time = 0;
-  private fresh = true;
-  private theme;
+  protected base = new THREE.Vector3();
+  protected aside = 1;
+  protected nodes = new Map<string, Node>();
+  protected at = { x: 0, y: 0 };
+  protected expected: Dir | null = null;
+  protected player: Figure;
+  protected ghost: Figure = landlord();
+  protected light = new THREE.SpotLight('#ffcf8d', 90, 14, 0.62, 0.75, 1.5);
+  protected glow = new THREE.PointLight('#ffb65c', 5, 5, 1.6);
+  protected path: THREE.Vector3[] = [];
+  protected walked = 1;
+  /** 한 방을 지나는 데 걸리는 시간(초) */
+  protected pace = 0.52;
+  protected from = new THREE.Vector3();
+  protected heading = 0;
+  protected arrows: { group: THREE.Group; dir: Dir }[] = [];
+  protected arrowRoot = new THREE.Group();
+  protected dust: (t: number) => void;
+  protected gap = 99;
+  protected haunt = 0;
+  protected lunge = 0;
+  protected time = 0;
+  protected fresh = true;
 
   constructor(
     seat: number,
-    private section: number,
+    protected section: number,
+    protected theme: { sky: [string, string] } = THEMES[section],
   ) {
-    this.theme = THEMES[section];
     this.scene.background = backdrop(...this.theme.sky);
     this.scene.fog = new THREE.Fog(this.theme.sky[1], 13, 25);
     this.scene.environmentIntensity = 0.16;
@@ -137,13 +138,13 @@ export class WalkScene implements Play {
     this.placeArrows(here);
   }
 
-  private drop(group: THREE.Group): void {
+  protected drop(group: THREE.Group): void {
     this.scene.remove(group);
     dispose(group);
   }
 
   /** 이미 지어 둔 방들과 겹치는 이동을 찾는다. 0이면 제자리, null이면 처음부터. */
-  private locate(rooms: RoomCell[]): [number, number] | 0 | null {
+  protected locate(rooms: RoomCell[]): [number, number] | 0 | null {
     if (!this.nodes.size) return null;
     const seen = new Map(rooms.map((r) => [key(r.dx, r.dy), r]));
     const fits = (dx: number, dy: number) =>
@@ -160,16 +161,16 @@ export class WalkScene implements Play {
     return STEP.find(([dx, dy]) => fits(dx, dy)) ?? null;
   }
 
-  private stayed(rooms: RoomCell[]): boolean {
+  protected stayed(rooms: RoomCell[]): boolean {
     const here = rooms.find((r) => !r.dx && !r.dy)!;
     const before = this.nodes.get(key(this.at.x, this.at.y))!.cell;
     return here.exits.join() === before.exits.join() && here.landmark === before.landmark;
   }
 
-  private buildRoom(cell: RoomCell, x: number, y: number): THREE.Group {
+  protected buildRoom(cell: RoomCell, x: number, y: number): THREE.Group {
     const k = new Kit();
     const exits = [...cell.exits, ...cell.blocked].reduce((bits: number, d) => bits | (1 << d), 0);
-    addRoom(k, this.theme, [0, 0, 0], { exits, heights: [0.98, 0.62, 0.13, 0.62], seed: (x + 40) * 97 + y * 13, decorate: true });
+    addRoom(k, THEMES[this.section], [0, 0, 0], { exits, heights: [0.98, 0.62, 0.13, 0.62], seed: (x + 40) * 97 + y * 13, decorate: true });
     // 가구는 다니는 길을 막지 않도록 구석에 놓는다.
     if (cell.landmark !== null) {
       const { at, scale } = placeProp(cell.landmark);
@@ -191,7 +192,7 @@ export class WalkScene implements Play {
     return group;
   }
 
-  private placeArrows(here: RoomCell): void {
+  protected placeArrows(here: RoomCell): void {
     dispose(this.arrowRoot);
     this.arrowRoot.clear();
     this.arrows = here.exits.map((dir) => {
@@ -247,7 +248,7 @@ export class WalkScene implements Play {
     const root = this.player.root;
     let stride = 0;
     if (this.walked < 1 && this.path.length) {
-      this.walked = Math.min(1, this.walked + dt / 0.52);
+      this.walked = Math.min(1, this.walked + dt / this.pace);
       this.base.lerpVectors(this.from, this.path[0], this.walked);
       stride = Math.min(1, (1 - Math.abs(this.walked * 2 - 1)) * 3 + 0.35);
     }
@@ -287,7 +288,7 @@ export class WalkScene implements Play {
   }
 
   /** 가까워질수록 왼쪽 뒤 어둠에서 집주인이 모습을 드러낸다. */
-  private stalk(time: number, dt: number, stage: Stage): void {
+  protected stalk(time: number, dt: number, stage: Stage): void {
     const p = this.player.root.position;
     if (this.lunge > 0) {
       const t = 1 - this.lunge;

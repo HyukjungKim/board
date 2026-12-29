@@ -10,13 +10,14 @@ export interface Table {
   code: string;
 }
 
-export async function sitDown(browser: Browser, level: string, flat = false, shared = false): Promise<Table> {
+export async function sitDown(browser: Browser, level: string, flat = false, shared = false, chapter = ''): Promise<Table> {
   const one = await browser.newContext();
   const two = shared ? one : await browser.newContext();
   const [host, friend] = [await one.newPage(), await two.newPage()];
   const url = flat ? '/?flat' : '/';
   await Promise.all([host.goto(url), friend.goto(url)]);
   await host.getByRole('button', { name: level }).click();
+  if (chapter) await host.getByRole('button', { name: chapter }).click();
   await host.getByRole('button', { name: '방 만들기' }).click();
   const code = (await host.locator('.code').getAttribute('data-code'))!;
   await friend.getByLabel('받은 방 번호').fill(code);

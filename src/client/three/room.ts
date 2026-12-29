@@ -5,7 +5,7 @@ import { wallpaper, type Paper } from './wallpaper';
 
 /** 방 하나의 크기. 모든 장면이 이 값을 쓴다. */
 export const CELL = 2;
-const TILE = 1.84;
+export const TILE = 1.84;
 const HALF = TILE / 2;
 const WALL = 0.11;
 const BRASS = '#d9a441';
@@ -33,7 +33,7 @@ const shade = (c: CanvasRenderingContext2D, s: number) => {
 };
 
 /** 논리 크기 512로 그리고 두 배 해상도로 찍는다. */
-const floorTexture = (draw: (c: CanvasRenderingContext2D, s: number, rnd: () => number) => void, seed: number) =>
+export const floorTexture = (draw: (c: CanvasRenderingContext2D, s: number, rnd: () => number) => void, seed: number) =>
   paint(1024, (c) => {
     c.scale(2, 2);
     draw(c, 512, seeded(seed));
@@ -80,7 +80,7 @@ function plank(c: CanvasRenderingContext2D, rnd: () => number, w: number, h: num
   c.fillRect(0, h - 1.5, w, 1.5);
   c.fillRect(w - 1.5, 0, 1.5, h);
 }
-const petal = (c: CanvasRenderingContext2D, w: number, h: number) => {
+export const petal = (c: CanvasRenderingContext2D, w: number, h: number) => {
   c.beginPath();
   c.moveTo(0, 0);
   c.quadraticCurveTo(w, h * 0.4, 0, h);
