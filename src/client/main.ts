@@ -131,11 +131,22 @@ function setMusic(): void {
   sound.music(view && walking && (view.role === 'mover' || local.solo) ? Math.max(0, 1 - view.gap / 12) : null);
 }
 
+const sameButTime = (a: GameView, b: GameView) => {
+  const still = (v: GameView) => JSON.stringify({ ...v, timer: v.timer && { ...v.timer, remainingMs: 0 } });
+  return still(a) === still(b);
+};
+
 function onView(from: Desk, next: GameView): void {
   from.view = next;
   if (next.timer) from.deadline = performance.now() + next.timer.remainingMs;
   if (from !== desk) return;
   const before = view;
+  // 마지막 문에서는 서버가 몇 초마다 다시 알려 온다. 남은 시간만 다르면 누르던 버튼을 새로 만들지 않는다.
+  if (before && desk.state === 'open' && sameButTime(before, next)) {
+    view = next;
+    deadline = from.deadline;
+    return;
+  }
   const moved = !before || before.round !== next.round || before.phase !== next.phase || before.section !== next.section;
   // 방을 옮기면 가까이 보던 것을 멈춘다.
   const at = (v: GameView | null) => v?.at && `${v.at.x},${v.at.y}`;

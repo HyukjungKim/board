@@ -145,6 +145,11 @@ test('마지막 문: 끊기면 시간이 멈추고, 시간이 다 되면 하트�
   await host.locator('.clock').waitFor();
   const seconds = async (p: Page) => Number(await p.locator('#timer').textContent());
 
+  // 가만히 있는 동안 버튼이 새로 만들어지면 누르던 손가락이 빗나간다.
+  const same = await host.locator('[data-act="clock"]').elementHandle();
+  await host.waitForTimeout(7000);
+  expect(await same!.evaluate((el) => el.isConnected)).toBe(true);
+
   await friend.close({ runBeforeUnload: false });
   await expect(host.getByRole('heading', { name: '시간이 멈췄다' })).toBeVisible();
   const frozen = await seconds(host);
