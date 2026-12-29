@@ -382,3 +382,142 @@ export const plate = (animal: 'fish' | 'bird', ink: string): Draw => (c, w, h) =
   }
   c.setTransform(1, 0, 0, 1, 0, 0);
 };
+
+/** 괘종시계 문자판 */
+export const dial: Draw = (c, w) => {
+  const g = c.createRadialGradient(w / 2, w / 2, w * 0.05, w / 2, w / 2, w / 2);
+  g.addColorStop(0, '#fffaf0');
+  g.addColorStop(0.75, '#f6ead0');
+  g.addColorStop(1, '#d9c093');
+  c.fillStyle = g;
+  c.fillRect(0, 0, w, w);
+  c.save();
+  c.translate(w / 2, w / 2);
+  c.scale(w / 512, w / 512);
+  c.strokeStyle = '#8a5a2c';
+  c.lineWidth = 4;
+  for (const r of [238, 212, 118]) {
+    c.beginPath();
+    c.arc(0, 0, r, 0, 7);
+    c.stroke();
+  }
+  c.fillStyle = '#2a1c22';
+  c.font = "700 54px 'Gowun Batang', serif";
+  c.textAlign = 'center';
+  c.textBaseline = 'middle';
+  ['XII', 'I', 'II', 'III', 'IIII', 'V', 'VI', 'VII', 'VIII', 'IX', 'X', 'XI'].forEach((t, i) => {
+    c.save();
+    c.rotate((i * Math.PI) / 6);
+    c.translate(0, -166);
+    c.scale(0.8, 1);
+    c.fillText(t, 0, 0);
+    c.restore();
+  });
+  for (let i = 0; i < 60; i++) {
+    c.save();
+    c.rotate((i * Math.PI) / 30);
+    c.fillRect(i % 5 ? -1.5 : -4, -236, i % 5 ? 3 : 8, 22);
+    c.restore();
+  }
+  for (let i = 0; i < 12; i++) {
+    c.rotate(Math.PI / 6);
+    c.fillStyle = i % 2 ? '#e3d3ae' : '#ead9b8';
+    c.beginPath();
+    c.ellipse(0, -72, 13, 38, 0, 0, 7);
+    c.fill();
+  }
+  c.restore();
+};
+
+/** 손으로 베낀 악보 */
+export const score: Draw = (c, w, h) => {
+  const rnd = seeded(17);
+  wash(c, 0, 0, w, h, ['#fffaf0', '#f3e6c8']);
+  c.fillStyle = 'rgba(120,80,40,.25)';
+  c.fillRect(w / 2 - 2, 0, 4, h);
+  c.strokeStyle = c.fillStyle = '#3a2a30';
+  for (const side of [0, 1])
+    for (let row = 0; row < 4; row++) {
+      const [x, y] = [w * (0.04 + side * 0.5), h * (0.13 + row * 0.215)];
+      c.lineWidth = 1.5;
+      for (let l = 0; l < 5; l++) {
+        c.beginPath();
+        c.moveTo(x, y + l * 8);
+        c.lineTo(x + w * 0.42, y + l * 8);
+        c.stroke();
+      }
+      c.lineWidth = 3;
+      c.beginPath();
+      c.moveTo(x + 10, y + 36);
+      c.bezierCurveTo(x - 4, y + 10, x + 24, y + 4, x + 12, y - 6);
+      c.bezierCurveTo(x + 2, y + 6, x + 10, y + 30, x + 12, y + 42);
+      c.stroke();
+      for (let n = 0; n < 9; n++) {
+        const [nx, ny] = [x + 34 + n * 20, y + 4 + rnd() * 26];
+        c.beginPath();
+        c.ellipse(nx, ny, 6, 4.4, -0.4, 0, 7);
+        c.fill();
+        c.fillRect(nx + 4.4, ny - 26, 2, 26);
+        if (n % 3 === 1) c.fillRect(nx + 4.4, ny - 26, 21, 4);
+      }
+    }
+};
+
+/** 이 세상에 없는 대륙을 그린 지구본 */
+export const globe: Draw = (c, w, h) => {
+  const rnd = seeded(23);
+  wash(c, 0, 0, w, h, ['#7fb3bd', '#3f87a5', '#2f7598', '#3f87a5', '#8fbcc0']);
+  strokes(c, rnd, 200, [0, 0, w, h], ['#6fb0c4', '#2a6a8c', '#8cc4d0'], 22, 0, 2);
+  const blob = (x: number, y: number, r: number, fill: string, edge: string) => {
+    c.beginPath();
+    const [p, q] = [rnd() * 6, rnd() * 6];
+    for (let i = 0; i <= 40; i++) {
+      const t = (i / 40) * Math.PI * 2;
+      const d = r * (1 + 0.24 * Math.sin(t * 3 + p) + 0.14 * Math.sin(t * 5 + q) + 0.07 * Math.sin(t * 11));
+      c.lineTo(x + Math.cos(t) * d * 1.2, y + Math.sin(t) * d);
+    }
+    c.closePath();
+    c.fillStyle = fill;
+    c.fill();
+    c.strokeStyle = edge;
+    c.lineWidth = 4;
+    c.stroke();
+  };
+  for (const [x, y, r, color] of [[0.13, 0.4, 62, '#d9bf72'], [0.2, 0.66, 40, '#8fae5c'], [0.42, 0.36, 72, '#c9a25a'], [0.5, 0.64, 48, '#d98f5a'], [0.7, 0.42, 58, '#9db866'], [0.83, 0.66, 38, '#d9bf72'], [0.92, 0.32, 34, '#c9a25a'], [0.33, 0.8, 22, '#8fae5c']] as [number, number, number, string][]) {
+    blob(w * x, h * y, r, color, '#6b4a28');
+    // 산맥과 숲
+    c.strokeStyle = '#7a5530';
+    c.lineWidth = 3;
+    for (let i = 0; i < r / 9; i++) {
+      const [mx, my] = [w * x + (rnd() - 0.5) * r, h * y + (rnd() - 0.5) * r * 0.8];
+      c.beginPath();
+      c.moveTo(mx - 9, my + 7);
+      c.lineTo(mx, my - 7);
+      c.lineTo(mx + 9, my + 7);
+      c.stroke();
+    }
+  }
+  c.fillStyle = '#f2f4ee';
+  c.fillRect(0, 0, w, h * 0.07);
+  c.fillRect(0, h * 0.93, w, h * 0.07);
+  c.strokeStyle = 'rgba(255,240,200,.5)';
+  c.lineWidth = 1.5;
+  for (let i = 0; i < 12; i++) {
+    c.beginPath();
+    c.moveTo((i * w) / 12, 0);
+    c.lineTo((i * w) / 12, h);
+    c.moveTo(0, (i * h) / 12);
+    c.lineTo(w, (i * h) / 12);
+    c.stroke();
+  }
+  // 붉은 뱃길
+  c.strokeStyle = '#b8382f';
+  c.lineWidth = 3.5;
+  c.setLineDash([10, 8]);
+  c.beginPath();
+  c.moveTo(w * 0.17, h * 0.5);
+  c.bezierCurveTo(w * 0.28, h * 0.72, w * 0.36, h * 0.52, w * 0.45, h * 0.55);
+  c.bezierCurveTo(w * 0.6, h * 0.6, w * 0.6, h * 0.4, w * 0.68, h * 0.5);
+  c.stroke();
+  c.setLineDash([]);
+};

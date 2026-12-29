@@ -12,12 +12,12 @@ const WALNUT = '#573222';
 const IVORY = '#f3e8cd';
 const INK = '#1d1820';
 const TAU = Math.PI * 2;
-const around = (n: number, draw: (x: number, z: number, angle: number, i: number) => void) => {
+export const around = (n: number, draw: (x: number, z: number, angle: number, i: number) => void) => {
   for (let i = 0; i < n; i++) draw(Math.cos((i / n) * TAU), Math.sin((i / n) * TAU), (i / n) * TAU, i);
 };
 
 /** 돌려 깎은 다리와 금테가 있는 둥근 탁자 */
-function table(k: Kit, height: number, radius: number, cloth?: string): void {
+export function table(k: Kit, height: number, radius: number, cloth?: string): void {
   k.lathe([[radius - 0.03, 0], [radius, 0.015], [radius, 0.04], [radius - 0.025, 0.055], [0, 0.055]], OAK, [0, height - 0.055, 0], { sides: 40, finish: 'wood' });
   k.ring(radius - 0.004, 0.009, GOLD, [0, height - 0.028, 0], { turn: [Math.PI / 2, 0, 0], finish: 'metal' });
   k.lathe([[0.06, 0], [0.085, 0.05], [0.04, 0.09], [0.035, 0.13], [0.07, 0.2], [0.045, 0.27], [0.055, 0.3], [0.11, 0.34]], WALNUT, [0, 0.02, 0], { finish: 'wood', scale: [1, (height - 0.07) / 0.34, 1] });
@@ -63,8 +63,8 @@ function easel(k: Kit, w: number, h: number, body: () => void): void {
   });
 }
 
-type V3 = [number, number, number];
-const leaf = (k: Kit, at: V3, turn: V3, size: number, color: string) => k.ball(size, color, at, { scale: [0.34, 1, 0.12], turn });
+export type V3 = [number, number, number];
+export const leaf = (k: Kit, at: V3, turn: V3, size: number, color: string) => k.ball(size, color, at, { scale: [0.34, 1, 0.12], turn });
 
 export const FAMILIES: ((k: Kit, a: boolean, b: boolean) => void)[] = [
   // 배 그림

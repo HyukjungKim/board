@@ -54,32 +54,6 @@ export function addDust(scene: THREE.Scene, count: number, box: [number, number,
   };
 }
 
-export function label(text: string): THREE.Sprite {
-  const map = paint(
-    256,
-    (c) => {
-      c.font = "700 34px 'Gowun Batang', serif";
-      const w = Math.min(248, c.measureText(text).width + 34);
-      c.fillStyle = '#fff3d6';
-      c.strokeStyle = '#3a2233';
-      c.lineWidth = 4;
-      c.beginPath();
-      c.roundRect(128 - w / 2, 8, w, 48, 14);
-      c.fill();
-      c.stroke();
-      c.fillStyle = '#2b1a2c';
-      c.textAlign = 'center';
-      c.textBaseline = 'middle';
-      c.fillText(text, 128, 33);
-    },
-    64,
-  );
-  const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map, depthTest: false, toneMapped: false }));
-  sprite.scale.set(2.5, 0.625, 1);
-  sprite.renderOrder = 5;
-  return sprite;
-}
-
 export function svgTexture(body: string, color: string, stroke = 3): THREE.Texture {
   const canvas = document.createElement('canvas');
   canvas.width = canvas.height = 256;

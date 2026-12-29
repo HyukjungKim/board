@@ -8,6 +8,8 @@ const watchErrors = (page: Page, errors: string[]) => {
 
 for (const [level, flat] of [['Normal', false], ['Hard', false], ['Easy', true]] as const) {
   test(`${level}${flat ? ' (평면 화면)' : ''}: 창 2개로 방 만들기부터 탈출, 역할 교대까지`, async ({ browser }) => {
+    // 그래픽 카드가 없는 곳에서는 3D 화면 두 개를 그리는 데 오래 걸린다.
+    if (!flat) test.setTimeout(600_000);
     const table = await sitDown(browser, level, flat, level === 'Normal');
     const { host, friend } = table;
     const errors: string[] = [];
@@ -62,32 +64,33 @@ for (const flat of [true, false]) {
   test(`가구를 가까이 볼 수 있고, 옮겨 가면 돌아온다${flat ? ' (평면 화면)' : ''}`, async ({ browser }) => {
     const { host, friend } = await sitDown(browser, 'Normal', flat);
     await bothPress(host, friend, '준비됐어요');
-    const line = host.locator('.here-name');
-    await line.waitFor();
+    const room = host.locator('.walk');
+    await room.waitFor();
     // 가구가 있는 방이 나올 때까지 돌아다닌다.
-    for (let i = 0; !(await line.getAttribute('data-landmark')); i++) {
+    for (let i = 0; !(await room.getAttribute('data-landmark')); i++) {
       const gap = await host.locator('[data-gap]').getAttribute('data-gap');
       const ways = host.locator('.dpad button:enabled');
       await ways.nth(i % (await ways.count())).click();
       await expect(host.locator('[data-gap]')).not.toHaveAttribute('data-gap', gap!);
     }
-    await expect(line).toContainText('생김새를 자세히 말해 주자');
-    await expect(line.locator('img, svg')).toHaveCount(0);
-    await line.click();
-    await expect(line).toContainText('누르면 돌아간다');
-    if (flat) await expect(host.getByAltText('방에 있는 가구')).toBeVisible();
-    await host.waitForTimeout(1500);
-    if (process.env.SHOTS) await host.screenshot({ path: `${process.env.SHOTS}/zoom-${flat}.png` });
-    await line.click();
-    await expect(line).toContainText('누르면 크게 보인다');
-    if (!flat) {
+    // 무엇을 설명해야 하는지 화면이 알려 주지 않는다.
+    await expect(host.getByText(/누르면|자세히|이 방에는|가구/)).toHaveCount(0);
+    const tapFurniture = async () => {
+      if (flat) return host.locator('.room.here').click({ position: { x: 20, y: 20 } });
       await host.waitForTimeout(2500);
       const box = (await host.locator('.viewport').boundingBox())!;
       await host.mouse.click(box.x + box.width / 2 - 50, box.y + box.height / 2 - 65);
-    } else await line.click();
-    await expect(line).toContainText('누르면 돌아간다');
+    };
+    await tapFurniture();
+    await expect(room).toHaveAttribute('data-close', 'true');
+    if (process.env.SHOTS) await host.waitForTimeout(1500).then(() => host.screenshot({ path: `${process.env.SHOTS}/zoom-${flat}.png` }));
+    if (flat) await host.getByAltText('방에 있는 가구').click();
+    else await tapFurniture();
+    await expect(room).toHaveAttribute('data-close', 'false');
+    await tapFurniture();
+    await expect(room).toHaveAttribute('data-close', 'true');
     await host.locator('.dpad button:enabled').first().click();
-    await expect(host.getByText('누르면 돌아간다')).toHaveCount(0);
+    await expect(room).toHaveAttribute('data-close', 'false');
 
     const cell = friend.locator('.plan [data-cell]:not([data-landmark=""])').first();
     if (!flat) return;
@@ -172,6 +175,7 @@ test('마지막 문: 끊기면 시간이 멈추고, 시간이 다 되면 하트�
 
 for (const [level, flat] of [['Normal', true], ['Hard', true], ['Easy', false]] as const) {
   test(`혼자 해보기 ${level}${flat ? ' (평면 화면)' : ''}: 창 하나로 처음부터 탈출까지`, async ({ page }) => {
+    if (!flat) test.setTimeout(600_000);
     const errors: string[] = [];
     watchErrors(page, errors);
     await page.goto(flat ? '/?flat' : '/');

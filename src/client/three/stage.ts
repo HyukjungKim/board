@@ -31,6 +31,7 @@ export class Stage {
   readonly camera = new THREE.PerspectiveCamera(30, 1, 0.1, 200);
   play: Play | null = null;
   private renderer: THREE.WebGLRenderer;
+  private odd = false;
   private environment: THREE.Texture;
   private frame = document.documentElement as HTMLElement;
   private raycaster = new THREE.Raycaster();
@@ -48,6 +49,7 @@ export class Stage {
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.12;
     this.renderer.shadowMap.enabled = true;
+    this.renderer.shadowMap.autoUpdate = false;
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
     const pmrem = new THREE.PMREMGenerator(this.renderer);
     this.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
@@ -60,6 +62,7 @@ export class Stage {
   show(play: Play | null): void {
     if (play === this.play) return;
     this.play = play;
+    this.odd = false;
     this.snap = true;
     this.shake = 0;
     if (play) {
@@ -117,6 +120,9 @@ export class Stage {
     this.adapt(raw);
     this.aim(dt);
     this.play.update(this.clock.time, dt, this);
+    // 그림자는 두 번에 한 번만 다시 그린다.
+    this.odd = !this.odd;
+    this.renderer.shadowMap.needsUpdate = this.odd;
     this.renderer.render(this.play.scene, this.camera);
   }
 

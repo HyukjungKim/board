@@ -49,7 +49,7 @@ const describeRoom = (mover: Page, flipped: boolean) =>
   mover.evaluate((flip) => {
     const dirs = [...document.querySelectorAll<HTMLButtonElement>('.dpad [data-dir]')].map((b) => ({ dir: (Number(b.dataset.dir) + (flip ? 2 : 0)) % 4, open: !b.disabled, fallen: b.dataset.blocked === 'true' }));
     const bits = (list: typeof dirs) => list.reduce((n, d) => n | (1 << d.dir), 0);
-    return { open: bits(dirs.filter((d) => d.open)), shape: bits(dirs.filter((d) => d.open || d.fallen)), landmark: document.querySelector<HTMLElement>('.here-name')!.dataset.landmark! };
+    return { open: bits(dirs.filter((d) => d.open)), shape: bits(dirs.filter((d) => d.open || d.fallen)), landmark: document.querySelector<HTMLElement>('.walk')!.dataset.landmark! };
   }, flipped);
 
 /** 안내 담당이 설명을 듣고 위치를 찾아 길을 불러 주고, 이동 담당이 버튼을 누른다. */

@@ -1,4 +1,3 @@
-import { DIFFICULTIES } from '../../shared/config';
 import type { Dir, GameView } from '../../shared/protocol';
 import { BoardScene, type BoardState } from './board';
 import { DeviceScene } from './device';
@@ -57,12 +56,12 @@ export class World {
       }).sync(state);
     if (view.phase === 'explore' && view.map) {
       const { map } = view;
-      board({ map, section: view.section, gap: view.gap, marker: map.marker, named: !DIFFICULTIES[view.difficulty].lookalikes.length, pin: map.marker === null ? pin : null }, `board:${view.round}`);
+      board({ map, section: view.section, gap: view.gap, marker: map.marker, pin: map.marker === null ? pin : null }, `board:${view.round}`);
       return;
     }
     if (view.phase === 'won' && view.result) {
       const { map, trail } = view.result;
-      board({ map, trail, section: 2, gap: 99, marker: null, named: false, pin: null }, `result:${view.round}`);
+      board({ map, trail, section: 2, gap: 99, marker: null, pin: null }, `result:${view.round}`);
       return;
     }
     const dark = view.phase === 'lost';

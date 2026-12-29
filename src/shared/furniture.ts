@@ -64,5 +64,4 @@ export const KINDS: Kind[] = [
 ];
 
 export const kindOf = (id: number) => id >> 2;
-export const furnitureName = (id: number) => KINDS[kindOf(id)].name;
 export const ALL_FURNITURE = KINDS.flatMap((kind, k) => kind.looks.map((_, look) => k * 4 + look));

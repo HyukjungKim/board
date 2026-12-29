@@ -301,11 +301,11 @@ export class WalkScene implements Play {
     }
     this.haunt = damp(this.haunt, this.gap <= 6 ? 1 : 0, 2.5, dt);
     const away = Math.max(0, this.gap - 1);
-    const goal = new THREE.Vector3(p.x - 1.12 - away * 0.13, 0.1, p.z - 0.3 - away * 0.16);
+    const goal = new THREE.Vector3(p.x - 1.74 - away * 0.1, 0.1, p.z + 0.02 - away * 0.16);
     this.ghost.root.position.lerp(goal, 1 - Math.exp(-3 * dt));
-    this.ghost.root.scale.setScalar(Math.max(0.001, this.haunt * 0.95));
+    this.ghost.root.scale.setScalar(Math.max(0.001, this.haunt * 0.8));
     this.ghost.root.visible = this.haunt > 0.03 && !this.close;
-    this.ghost.root.rotation.y = 0.75;
+    this.ghost.root.rotation.y = 0.45;
     this.ghost.animate(time, 0);
   }
 }

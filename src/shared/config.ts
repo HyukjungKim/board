@@ -18,7 +18,7 @@ export interface DifficultyConfig {
   guideSeesPosition: boolean;
   /** 두 사람의 지도를 180도 뒤집을지 */
   flippedView: boolean;
-  /** 구역마다 섞는 닮은 가구 무리의 크기. [3, 2]면 닮은 것 셋과 닮은 것 둘. 비어 있으면 가구 이름을 알려 준다. */
+  /** 구역마다 섞는 닮은 가구 무리의 크기. [3, 2]면 닮은 것 셋과 닮은 것 둘. 비어 있으면 닮은 가구를 섞지 않는다. */
   lookalikes: number[];
   /** 구역마다 무너져 있는 통로 수. 지도에는 없고, 바로 앞에 선 이동 담당에게만 보인다. */
   rubblePerSection: number;

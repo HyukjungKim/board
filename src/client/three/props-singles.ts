@@ -1,4 +1,5 @@
 import { seeded, smooth, type Kit } from './kit';
+import { around, type V3 } from './props-families';
 
 /** 하나씩만 있는 가구. 순서는 shared/furniture.ts의 KINDS와 같다. */
 const GOLD = '#d9a441';
@@ -10,11 +11,6 @@ const INK = '#1d1820';
 const IRON = '#3a3742';
 const TAU = Math.PI * 2;
 const FLAT: [number, number, number] = [Math.PI / 2, 0, 0];
-type V3 = [number, number, number];
-const around = (n: number, draw: (x: number, z: number, angle: number, i: number) => void) => {
-  for (let i = 0; i < n; i++) draw(Math.cos((i / n) * TAU), Math.sin((i / n) * TAU), (i / n) * TAU, i);
-};
-
 export const SINGLES: ((k: Kit) => void)[] = [
   // 태엽 로봇
   (k) => {
