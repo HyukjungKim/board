@@ -129,7 +129,7 @@ export async function drainTanks(pages: [Page, Page], look = none): Promise<void
       const path = plan(tanks, target, pipes.map((p) => ({ mark: p.mark, from: Number(p.from), to: Number(p.to) })), 5);
       await look(ROLES[1 - side]);
       for (const mark of path) {
-        await helper.locator(`.handles [data-mark="${mark}"]`).click();
+        await helper.locator(`.handles button[data-mark="${mark}"]`).click();
       }
     }
     if (side === 0) {

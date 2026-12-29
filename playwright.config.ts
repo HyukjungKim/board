@@ -3,6 +3,8 @@ import { defineConfig } from '@playwright/test';
 export default defineConfig({
   testDir: 'tests/e2e',
   timeout: 300_000,
+  // 그래픽 카드가 없으면 3D 화면이 처음 뜨는 데 오래 걸린다.
+  expect: { timeout: 20_000 },
   workers: 2,
   fullyParallel: true,
   use: {
