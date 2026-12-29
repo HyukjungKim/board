@@ -1,7 +1,7 @@
 import { DurableObject } from 'cloudflare:workers';
-import { act, createGame, expire, setPaused, type GameState } from '../game/engine';
-import { toMansionDir, viewFor } from '../game/view';
-import { NETWORK, RULES_VERSION, type Difficulty } from '../shared/config';
+import { act, createGame, expire, setPaused, viewFor, type AnyGame } from '../game/game';
+import { toMansionDir } from '../game/view';
+import { NETWORK, RULES_VERSION, type Chapter, type Difficulty } from '../shared/config';
 import {
   CLOSE_REFUSED,
   CLOSE_REPLACED,
@@ -16,7 +16,7 @@ import type { Env } from './index';
 interface Saved {
   code: string;
   tokens: [string, string | null];
-  game: GameState;
+  game: AnyGame;
   touchedAt: number;
 }
 
@@ -38,15 +38,15 @@ export class Room extends DurableObject<Env> {
     ctx.blockConcurrencyWhile(async () => {
       this.saved = (await ctx.storage.get<Saved>('room')) ?? null;
       // 예전 규칙으로 만든 방은 새 규칙의 지도로 다시 시작한다.
-      if (this.saved && this.saved.game.rules !== RULES_VERSION) this.saved.game = createGame(this.saved.game.difficulty, newSeed());
+      if (this.saved && this.saved.game.rules !== RULES_VERSION) this.saved.game = createGame(this.saved.game.difficulty, newSeed(), this.saved.game.chapter ?? 1);
     });
   }
 
   /** 비어 있는 번호면 방을 만들고 첫 번째 자리의 토큰을 돌려준다. */
-  async create(code: string, difficulty: Difficulty): Promise<string | null> {
+  async create(code: string, difficulty: Difficulty, chapter: Chapter): Promise<string | null> {
     if (this.saved) return null;
     const token = crypto.randomUUID();
-    this.saved = { code, tokens: [token, null], game: createGame(difficulty, newSeed()), touchedAt: Date.now() };
+    this.saved = { code, tokens: [token, null], game: createGame(difficulty, newSeed(), chapter), touchedAt: Date.now() };
     await this.save();
     return token;
   }

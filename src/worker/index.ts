@@ -1,4 +1,4 @@
-import { DIFFICULTIES, type Difficulty } from '../shared/config';
+import { CHAPTERS, DIFFICULTIES, type Chapter, type Difficulty } from '../shared/config';
 import { Room } from './room';
 
 export { Room };
@@ -11,12 +11,13 @@ export interface Env {
 const random = (n: number) => crypto.getRandomValues(new Uint32Array(1))[0] % n;
 
 async function createRoom(request: Request, env: Env): Promise<Response> {
-  const body = (await request.json().catch(() => null)) as { difficulty?: string } | null;
-  const difficulty = body?.difficulty;
+  const body = (await request.json().catch(() => null)) as { difficulty?: string; chapter?: number } | null;
+  const { difficulty, chapter = 1 } = body ?? {};
   if (!difficulty || !Object.hasOwn(DIFFICULTIES, difficulty)) return new Response('bad difficulty', { status: 400 });
+  if (!Object.hasOwn(CHAPTERS, chapter)) return new Response('bad chapter', { status: 400 });
   for (let i = 0; i < 20; i++) {
     const code = String(1000 + random(9000));
-    const token = await env.ROOMS.getByName(code).create(code, difficulty as Difficulty);
+    const token = await env.ROOMS.getByName(code).create(code, difficulty as Difficulty, chapter as Chapter);
     if (token) return Response.json({ code, token });
   }
   return new Response('no free room', { status: 503 });

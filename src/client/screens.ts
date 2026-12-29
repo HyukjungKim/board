@@ -1,10 +1,11 @@
-import { DEFAULT_DIFFICULTY, DIFFICULTIES, FINAL_DOOR, type Difficulty } from '../shared/config';
-import type { Dir, FullMap, GameResult, GameView, GearDecoder, GearDevice, LampDecoder, LampDevice } from '../shared/protocol';
+import { CHAPTERS, DEFAULT_DIFFICULTY, DIFFICULTIES, FINAL_DOOR, type Chapter, type Difficulty } from '../shared/config';
+import type { Dir, FullMap, GameView, GearDecoder, GearDevice, LampDecoder, LampDevice, ResultStats } from '../shared/protocol';
 import * as art from './art';
+import * as flood from './flood-screens';
 
-const DIRS: Dir[] = [0, 1, 2, 3];
-const clockText = (s: number) => `${Math.floor(s / 60)}분 ${String(s % 60).padStart(2, '0')}초`;
-const CHARACTERS = [
+export const DIRS: Dir[] = [0, 1, 2, 3];
+export const clockText = (s: number) => `${Math.floor(s / 60)}분 ${String(s % 60).padStart(2, '0')}초`;
+export const CHARACTERS = [
   { job: '태엽장이', name: '도로시', art: art.dorothy },
   { job: '등대지기', name: '바르톨로', art: art.bartholo },
 ];
@@ -15,6 +16,11 @@ export interface LocalState {
   /** 가구를 가까이 보고 있는지 */
   close: boolean;
   difficulty: Difficulty;
+  chapter: Chapter;
+  /** 2장: 상대의 도면을 보고 있는지 */
+  sheet: boolean;
+  /** 2장: 집어 든 일기 조각 */
+  piece: number | null;
   pin: number | null;
   hand: 'hour' | 'minute';
   /** 3D를 못 쓰는 기기면 true. 그때는 평면 그림으로 보여 준다. */
@@ -28,15 +34,22 @@ const soundButton = (local: LocalState) =>
   `<button class="quiet" data-act="mute" aria-pressed="${local.muted}">${local.muted ? '소리 켜기' : '소리 끄기'}</button>`;
 
 /** 3D 모형이 놓일 자리 */
-const slot = (prop: string, key: string, data: Record<string, string | number | null> = {}, cls = '') =>
+export const slot = (prop: string, key: string, data: Record<string, string | number | null> = {}, cls = '') =>
   `<div class="slot ${cls}" data-prop="${prop}" data-key="${key}" ${Object.entries(data)
     .map(([k, v]) => `data-${k}="${v ?? ''}"`)
     .join(' ')}></div>`;
 
-const DIFFICULTY_LINES: Record<Difficulty, string> = {
-  Easy: '말의 위치가 지도에 계속 보인다.',
-  Normal: '어느 방에 있는지부터 찾아야 한다. 무너진 통로에 주의.',
-  Hard: '두 지도가 서로 뒤집히고, 통로가 더 무너지고, 해독서는 얼룩졌다.',
+const DIFFICULTY_LINES: Record<Chapter, Record<Difficulty, string>> = {
+  1: {
+    Easy: '말의 위치가 지도에 계속 보인다.',
+    Normal: '어느 방에 있는지부터 찾아야 한다. 무너진 통로에 주의.',
+    Hard: '두 지도가 서로 뒤집히고, 통로가 더 무너지고, 해독서는 얼룩졌다.',
+  },
+  2: {
+    Easy: '상대의 위치와 물이 도면에 계속 보인다.',
+    Normal: '서로 어디에 있는지 모른다. 물길이 늘고 문양이 닮았다.',
+    Hard: '방향까지 서로 뒤집히고, 물길은 넷, 일기는 물에 번졌다.',
+  },
 };
 
 export function home(local: LocalState, back: string | null, notice: string): string {
@@ -44,9 +57,13 @@ export function home(local: LocalState, back: string | null, notice: string): st
   ${local.flat ? art.mansion() : '<div class="viewport"></div>'}
   <div class="home-body">
     <h1>거꾸로 저택</h1>
-    <p class="lead">저택은 지붕을 아래로 하고 하늘에 매달려 있다. <br>한 사람은 걷고, 한 사람은 본다.</p>
+    <p class="lead">저택은 지붕을 아래로 하고 하늘에 매달려 있다.</p>
     ${notice ? `<p class="notice" role="alert">${notice}</p>` : ''}
     ${back ? `<button class="primary" data-act="enter" data-code="${back}">${back}번 방으로 돌아가기</button>` : ''}
+    <fieldset class="chapters"><legend>장</legend>
+      ${([1, 2] as Chapter[]).map((c) => `<button type="button" data-act="chapter" data-value="${c}" aria-pressed="${c === local.chapter}"><small>${c}장</small> ${CHAPTERS[c].name}</button>`).join('')}
+      <p>${CHAPTERS[local.chapter].line}</p>
+    </fieldset>
     <fieldset class="difficulty"><legend>난이도</legend>
       ${(Object.keys(DIFFICULTIES) as Difficulty[])
         .map(
@@ -54,7 +71,7 @@ export function home(local: LocalState, back: string | null, notice: string): st
             `<button type="button" data-act="difficulty" data-value="${d}" aria-pressed="${d === local.difficulty}" lang="en">${d}${d === DEFAULT_DIFFICULTY ? '<small lang="ko">기본</small>' : ''}</button>`,
         )
         .join('')}
-      <p>하트 ${DIFFICULTIES[local.difficulty].hearts}개. ${DIFFICULTY_LINES[local.difficulty]}</p>
+      <p>하트 ${DIFFICULTIES[local.difficulty].hearts}개. ${DIFFICULTY_LINES[local.chapter][local.difficulty]}</p>
     </fieldset>
     <button class="${back ? '' : 'primary'}" data-act="create">방 만들기</button>
     <button data-act="solo">혼자 해보기</button>
@@ -70,9 +87,9 @@ export function home(local: LocalState, back: string | null, notice: string): st
 export const message = (title: string, body: string, action = '') =>
   `<main class="center"><h2>${title}</h2><p>${body}</p>${action}</main>`;
 
-const leave = '<button class="quiet" data-act="leave">나가기</button>';
+export const leave = '<button class="quiet" data-act="leave">나가기</button>';
 
-const readyButton = (view: GameView, label: string, solo: boolean) =>
+export const readyButton = (view: GameView, label: string, solo: boolean) =>
   solo
     ? `<button class="primary" data-act="ready">${label}</button>`
     : view.ready.me
@@ -94,8 +111,9 @@ function soloLobby(view: GameView, local: LocalState): string {
 
 function lobby(view: GameView, local: LocalState): string {
   if (!view.partner.joined) {
-    return `<main class="center">${local.flat ? '' : slot('hero', `hero${view.seat}`, { seat: view.seat }, 'tall')}<p>상대에게 이 번호를 알려 주세요</p><strong class="code" data-code="${view.code}">${view.code}</strong><p class="hint" lang="en">${view.difficulty}</p>${leave}</main>`;
+    return `<main class="center">${local.flat ? '' : slot('hero', `hero${view.seat}`, { seat: view.seat }, 'tall')}<p>상대에게 이 번호를 알려 주세요</p><strong class="code" data-code="${view.code}">${view.code}</strong><p class="hint">${view.chapter}장 ${CHAPTERS[view.chapter].name}, <span lang="en">${view.difficulty}</span></p>${leave}</main>`;
   }
+  if (view.chapter === 2) return flood.lobby(view, local);
   if (local.solo) return soloLobby(view, local);
   const me = CHARACTERS[view.seat];
   const mover = view.role === 'mover';
@@ -124,20 +142,23 @@ function header(view: GameView, local: LocalState): string {
   const near = view.gap <= 3;
   const hearts = Array.from({ length: view.maxHearts }, (_, i) => art.heart(i < view.hearts)).join('');
   const chase =
-    view.phase === 'final' || view.phase === 'ready'
+    view.phase === 'final' || view.phase === 'ready' || view.phase === 'page'
       ? ''
       : `<div class="chase ${near ? 'near' : ''}" role="img" aria-label="자정의 집주인까지 ${view.gap}칸">
           <div class="track"><span class="stalker" style="left:${(progress * 86).toFixed(1)}%">${art.landlord}</span><svg viewBox="0 0 48 48" class="runner">${art.pawn}</svg></div>
           <p>자정의 집주인까지 <b data-gap="${view.gap}">${view.gap}</b>칸</p></div>`;
   const tabs = local.solo
     ? `<div class="tabs" role="group" aria-label="보는 화면">${(['mover', 'guide'] as const)
-        .map((role) => `<button data-act="swap" data-value="${role}" aria-pressed="${role === view.role}">${ROLE_NAMES[role]}</button>`)
+        .map((role) => {
+          const who = role === view.role ? view.seat : 1 - view.seat;
+          return `<button data-act="swap" data-value="${role}" aria-pressed="${role === view.role}">${view.chapter === 2 ? CHARACTERS[who].name : ROLE_NAMES[role]}</button>`;
+        })
         .join('')}</div>`
     : '';
-  return `<header class="${local.solo ? 'solo' : ''}"><div class="status"><span class="who">${ROLE_NAMES[view.role]}</span><span class="hearts" role="img" aria-label="하트 ${view.hearts}개">${hearts}</span><span class="menu">${soundButton(local)}<button class="quiet" data-act="leave">나가기</button></span></div>${tabs}${chase}</header>`;
+  return `<header class="${local.solo ? 'solo' : ''}"><div class="status"><span class="who">${view.chapter === 2 ? flood.HOUSE_NAMES[view.role] : ROLE_NAMES[view.role]}</span><span class="hearts" role="img" aria-label="하트 ${view.hearts}개">${hearts}</span><span class="menu">${soundButton(local)}<button class="quiet" data-act="leave">나가기</button></span></div>${tabs}${chase}</header>`;
 }
 
-const iconAt = (id: number, x: number, y: number, size: number) =>
+export const iconAt = (id: number, x: number, y: number, size: number) =>
   `<image href="${art.portrait(id)}" x="${x}" y="${y}" width="${size}" height="${size}"/>`;
 
 function explore(view: GameView, local: LocalState): string {
@@ -220,7 +241,7 @@ function board(map: FullMap, opts: { marker?: number | null; pin?: number | null
 }
 
 /** 3D 판 위에는 같은 지도를 보이지 않게 얹어, 화면 읽기 도구로도 읽을 수 있게 한다. */
-const mapView = (local: LocalState, plan: string) => (local.flat ? plan : `<div class="viewport"><div class="unseen">${plan}</div></div>`);
+export const mapView = (local: LocalState, plan: string) => (local.flat ? plan : `<div class="viewport"><div class="unseen">${plan}</div></div>`);
 
 function guide(view: GameView, local: LocalState): string {
   const map = view.map!;
@@ -319,8 +340,10 @@ function gettingReady(view: GameView, local: LocalState): string {
 
 const timeOf = (hour: number, minute: number) => `${hour === 0 ? 12 : hour}시 ${String(minute * 5).padStart(2, '0')}분`;
 
+const timer = '<div class="timer"><b id="timer"></b><span class="bar"><i id="timer-bar"></i></span></div>';
+
 function final(view: GameView, local: LocalState): string {
-  const timer = '<div class="timer"><b id="timer"></b><span class="bar"><i id="timer-bar"></i></span></div>';
+  if (view.sluice) return `${timer}${flood.sluice(view.sluice, local)}`;
   if (!view.final) return `${timer}<main class="center"><h2>시간이 멈췄다</h2><p>상대가 돌아오면 바로 이어진다.</p></main>`;
   const solved = (text: string) => `<p class="solved">${text}</p>`;
   let mine: string;
@@ -363,16 +386,41 @@ function final(view: GameView, local: LocalState): string {
   return `${timer}<main class="last">${mine}${theirs}</main>`;
 }
 
-function won(view: GameView, r: GameResult, local: LocalState): string {
-  const row = (name: string, value: string) => `<div><dt>${name}</dt><dd>${value}</dd></div>`;
-  return `<main class="result"><p class="escaped">탈출 성공 <span lang="en">${view.difficulty}</span></p><h2>${r.title}</h2><p>${r.line}</p>
-    ${mapView(local, board(r.map, { trail: r.trail }))}<p class="hint">둘이 지나온 길과, 숨어 있던 함정</p>
-    <dl>${row('걸린 시간', clockText(r.seconds))}${row('남은 하트', `${r.hearts} / ${r.maxHearts}`)}${row('이동', `${r.moves}칸`)}${row('밟은 함정', `${r.trapsHit}개`)}${row('집주인에게 잡힘', `${r.catches}번`)}${row('시간 초과', `${r.timeouts}번`)}${row('아낀 턴', `${r.savedTurns}턴 (+${r.bonusSeconds}초)`)}${row('문이 열린 순간', `${r.finalSecondsLeft}초 남음`)}</dl>
-    ${readyButton(view, '역할 바꿔 다시 하기', local.solo)}${leave}</main>`;
+const row = (name: string, value: string) => `<div><dt>${name}</dt><dd>${value}</dd></div>`;
+/** 끝난 뒤 다음에 할 장을 고른다. 두 사람이 같은 것을 고르면 시작한다. */
+function next(view: GameView, local: LocalState): string {
+  const { me, partner } = view.pick;
+  const other = (3 - view.chapter) as Chapter;
+  const again = view.phase === 'lost' ? '다시 도전하기' : view.chapter === 1 ? '역할 바꿔 다시 하기' : '온실을 바꿔 다시 하기';
+  const go = `${other}장 ${CHAPTERS[other].name}${other === 2 ? '으로' : '로'}`;
+  const first = view.phase === 'won' && view.chapter === 1 ? other : view.chapter;
+  const button = (c: Chapter) => `<button class="${c === first ? 'primary' : ''}" data-act="ready" data-chapter="${c}" ${me === c ? 'disabled' : ''}>${c === view.chapter ? again : go}</button>`;
+  const picked = (c: Chapter) => (c === view.chapter ? again : go);
+  const hint = local.solo ? '' : partner ? `상대는 “${picked(partner)}”를 골랐다.` : me ? '상대가 고르기를 기다리는 중' : '두 사람이 같은 것을 고르면 시작한다.';
+  return `${button(first)}${button((3 - first) as Chapter)}${hint && `<p class="hint">${hint}</p>`}${leave}`;
+}
+
+const statRows = (r: ResultStats) =>
+  row('걸린 시간', clockText(r.seconds)) + row('남은 하트', `${r.hearts} / ${r.maxHearts}`) + row('이동', `${r.moves}칸`);
+const tailRows = (r: ResultStats) =>
+  row('집주인에게 잡힘', `${r.catches}번`) + row('시간 초과', `${r.timeouts}번`) + row('아낀 턴', `${r.savedTurns}턴 (+${r.bonusSeconds}초)`) + row('문이 열린 순간', `${r.finalSecondsLeft}초 남음`);
+
+function won(view: GameView, local: LocalState): string {
+  const r = view.result ?? view.ending!;
+  const head = `<p class="escaped">탈출 성공 <span lang="en">${view.difficulty}</span></p><h2>${r.title}</h2><p>${r.line}</p>`;
+  if (view.ending) {
+    return `<main class="result">${local.flat ? '' : '<div class="viewport garden-end"></div>'}${head}${flood.diaryBook(view.ending.pages)}
+    <dl>${statRows(r)}${row('돌린 밸브', `${view.ending.valves}번`)}${row('물에 휩쓸림', `${r.trapsHit}번`)}${tailRows(r)}</dl>${next(view, local)}</main>`;
+  }
+  const { map, trail } = view.result!;
+  return `<main class="result">${head}
+    ${mapView(local, board(map, { trail }))}<p class="hint">둘이 지나온 길과, 숨어 있던 함정</p>
+    <dl>${statRows(r)}${row('밟은 함정', `${r.trapsHit}개`)}${tailRows(r)}</dl>
+    ${next(view, local)}</main>`;
 }
 
 const lost = (view: GameView, local: LocalState) =>
-  `<main class="center">${local.flat ? art.landlord : slot('landlord', 'landlord', {}, 'tall big')}<h2>자정이 되었다</h2><p>“늦었군요. 방은 많으니 천천히 쉬다 가시지요.”</p><p class="hint">같은 역할로, 새 지도에서 다시 시작한다.</p>${readyButton(view, '다시 도전하기', local.solo)}${leave}</main>`;
+  `<main class="center">${local.flat ? art.landlord : slot('landlord', 'landlord', {}, 'tall big')}<h2>자정이 되었다</h2><p>${view.chapter === 2 ? '“밖에는 아직 물이 깊습니다. 이리 오시지요.”' : '“늦었군요. 방은 많으니 천천히 쉬다 가시지요.”'}</p><p class="hint">같은 역할로, 새 지도에서 다시 시작한다.</p>${next(view, local)}</main>`;
 
 export function game(view: GameView, local: LocalState): string {
   const banner =
@@ -385,15 +433,17 @@ export function game(view: GameView, local: LocalState): string {
     case 'lobby':
       return banner + lobby(view, local);
     case 'won':
-      return banner + won(view, view.result!, local);
+      return banner + won(view, local);
     case 'lost':
       return banner + lost(view, local);
     case 'explore':
-      return header(view, local) + banner + (view.role === 'mover' ? explore(view, local) : guide(view, local));
+      return header(view, local) + banner + (view.chapter === 2 ? flood.explore(view, local) : view.role === 'mover' ? explore(view, local) : guide(view, local));
     case 'door':
-      return header(view, local) + banner + door(view, local);
+      return header(view, local) + banner + (view.diary ? flood.diary(view.diary, local) : door(view, local));
+    case 'page':
+      return header(view, local) + banner + flood.page(view, local);
     case 'ready':
-      return header(view, local) + banner + gettingReady(view, local);
+      return header(view, local) + banner + (view.chapter === 2 ? flood.gettingReady(view, local) : gettingReady(view, local));
     case 'final':
       return header(view, local) + banner + final(view, local);
   }

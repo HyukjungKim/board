@@ -1,6 +1,7 @@
 import { DIFFICULTIES, RANKS } from '../shared/config';
-import type { Dir, FinalView, FullMap, GameResult, GameView, PuzzleView, RoomCell, Seat } from '../shared/protocol';
-import { deviceRole, roleOf, type GameState } from './engine';
+import type { Dir, FinalView, FullMap, GameResult, GameView, PuzzleView, ResultStats, RoomCell, Seat } from '../shared/protocol';
+import { roleOf, type Core } from './core';
+import { deviceRole, type GameState } from './engine';
 import { DIRS, openExits } from './map';
 
 export interface Presence {
@@ -11,7 +12,7 @@ export interface Presence {
 }
 
 /** 뒤집힌 지도에서는 이동 담당의 방향이 안내 담당과 반대다. */
-export function toMansionDir(state: GameState, dir: Dir): Dir {
+export function toMansionDir(state: Core, dir: Dir): Dir {
   return DIFFICULTIES[state.difficulty].flippedView ? (((dir + 2) % 4) as Dir) : dir;
 }
 
@@ -63,9 +64,10 @@ function finalView(state: GameState, seat: Seat): FinalView {
   };
 }
 
-function result(state: GameState): GameResult {
+/** 어느 장이든 결과 화면에 나오는 기록 */
+export function resultStats(state: Core, ranks: typeof RANKS): ResultStats {
   const maxHearts = DIFFICULTIES[state.difficulty].hearts;
-  const rank = RANKS.find((r) => maxHearts - state.hearts <= r.maxHeartsLost)!;
+  const rank = ranks.find((r) => maxHearts - state.hearts <= r.maxHeartsLost)!;
   return {
     title: rank.title,
     line: rank.line,
@@ -79,51 +81,58 @@ function result(state: GameState): GameResult {
     savedTurns: state.savedTurns,
     bonusSeconds: state.bonusSeconds,
     finalSecondsLeft: Math.floor(state.timer.remainingMs / 1000),
-    map: { ...fullMap(state), rubble: state.map.rubble },
-    trail: state.trail,
   };
 }
 
-/** 한 자리에 보낼 정보. 상대 역할만 알아야 하는 것은 여기서 아예 넣지 않는다. */
-export function viewFor(state: GameState, seat: Seat, presence: Presence, now: number): GameView {
+const result = (state: GameState): GameResult => ({ ...resultStats(state, RANKS), map: { ...fullMap(state), rubble: state.map.rubble }, trail: state.trail });
+
+/** 어느 장이든 두 사람에게 똑같이 보내는 정보 */
+export function baseView(state: Core, seat: Seat, presence: Presence, now: number): GameView {
   const other = (1 - seat) as Seat;
-  const role = roleOf(state, seat);
-  const settings = DIFFICULTIES[state.difficulty];
   const view: GameView = {
+    chapter: state.chapter,
     code: presence.code,
     seat,
-    role,
+    role: roleOf(state, seat),
     difficulty: state.difficulty,
     phase: state.phase,
     round: state.round,
     section: state.section,
     hearts: state.hearts,
-    maxHearts: settings.hearts,
+    maxHearts: DIFFICULTIES[state.difficulty].hearts,
     gap: state.gap,
     gapMax: state.gapMax,
     savedTurns: state.savedTurns,
     bonusSeconds: state.bonusSeconds,
     ready: { me: state.ready[seat], partner: state.ready[other] },
+    pick: { me: state.pick[seat], partner: state.pick[other] },
     partner: { joined: presence.joined[other], online: presence.online[other] },
     rejoinRequest: presence.rejoinRequest,
-    event: state.event,
+    event: state.event && { id: state.event.id, kind: state.event.kind, ...(state.event.by === undefined ? {} : { mine: state.event.by === seat }) },
   };
+  if (state.phase === 'final') {
+    const paused = state.timer.endsAt === null;
+    view.timer = { paused, remainingMs: paused ? state.timer.remainingMs : Math.max(0, state.timer.endsAt! - now) };
+  }
+  return view;
+}
+
+/** 한 자리에 보낼 정보. 상대 역할만 알아야 하는 것은 여기서 아예 넣지 않는다. */
+export function mansionView(state: GameState, seat: Seat, presence: Presence, now: number): GameView {
+  const view = baseView(state, seat, presence, now);
+  const { role } = view;
   if (state.phase === 'explore') {
     if (role === 'mover') view.rooms = moverRooms(state);
     else {
       view.map = {
         ...fullMap(state),
-        marker: settings.guideSeesPosition ? state.pos : null,
+        marker: DIFFICULTIES[state.difficulty].guideSeesPosition ? state.pos : null,
       };
     }
   }
   if (state.phase === 'door') view.puzzle = puzzleView(state, seat);
-  if (state.phase === 'final') {
-    const paused = state.timer.endsAt === null;
-    view.timer = { paused, remainingMs: paused ? state.timer.remainingMs : Math.max(0, state.timer.endsAt! - now) };
-    // 멈춘 동안 풀지 못하도록 퍼즐을 보내지 않는다.
-    if (!paused) view.final = finalView(state, seat);
-  }
+  // 멈춘 동안 풀지 못하도록 퍼즐을 보내지 않는다.
+  if (view.timer && !view.timer.paused) view.final = finalView(state, seat);
   if (state.phase === 'won') view.result = result(state);
   return view;
 }

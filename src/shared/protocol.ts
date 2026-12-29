@@ -1,10 +1,10 @@
-import type { Difficulty } from './config';
+import type { Chapter, Difficulty } from './config';
 
 /** 0 위, 1 오른쪽, 2 아래, 3 왼쪽 */
 export type Dir = 0 | 1 | 2 | 3;
 export type Seat = 0 | 1;
 export type Role = 'mover' | 'guide';
-export type Phase = 'lobby' | 'explore' | 'door' | 'ready' | 'final' | 'won' | 'lost';
+export type Phase = 'lobby' | 'explore' | 'door' | 'page' | 'ready' | 'final' | 'won' | 'lost';
 export type Pulse = 'S' | 'L';
 
 /** 얼룩진 줄을 메우는 쪽지: glyph의 방향은 like의 방향에서 시계 방향으로 turn칸 */
@@ -90,6 +90,56 @@ export interface RoomCell {
   blocked: Dir[];
   landmark: number | null;
   sprung: boolean;
+  /** 2장: 물때 없음, 물때만 있음, 잠김 */
+  water?: 'dry' | 'stain' | 'flood';
+  /** 2장: 통로 너머가 잠겨 지나갈 수 없는 쪽. 지금 선 방에만 넣는다. */
+  wet?: Dir[];
+  /** 2장: 밸브의 문양과, 그 물이 지금 내 온실에 있는지 */
+  valve?: { mark: number; here: boolean };
+  /** 2장: 다음 구역으로 가는 수문 */
+  gate?: boolean;
+}
+
+/** 2장: 상대가 걷는 온실의 도면 */
+export interface Chart {
+  cols: number;
+  rows: number;
+  exits: number[];
+  landmarks: (number | null)[];
+  /** 방을 지나는 물길의 문양 */
+  canals: (number | null)[];
+  /** 밸브에 새겨진 문양 */
+  valves: (number | null)[];
+  gate: number;
+  /** 상대의 위치와 지금 잠긴 방. Easy에서만 보인다. */
+  marker: number | null;
+  flooded: number[] | null;
+}
+
+/** 찢어진 자국. 위, 가운데, 아래가 저마다 0 곧음, 1 앞쪽 조각이 튀어나옴, 2 뒤쪽 조각이 튀어나옴 */
+export type Tear = [number, number, number];
+export type DiaryView =
+  | { side: 'fronts'; title: string; lines: { text: string; tear: Tear | null }[] }
+  | { side: 'backs'; title: string; pieces: { text: string; tear: Tear }[]; slots: (number | null)[] };
+export interface DiaryPage {
+  title: string;
+  lines: string[];
+}
+
+/** 마지막 수문. 내 물탱크는 상대의 손잡이로만 움직인다. */
+export interface SluiceView {
+  tanks: number[];
+  target: number[];
+  /** 상대가 쥔 손잡이의 문양과, 그것이 내 물탱크의 물을 옮기는 길 */
+  sheet: { mark: number; from: number; to: number }[];
+  /** 내가 쥔 손잡이의 문양 */
+  handles: number[];
+  /** 물이 넘치기 전까지 남은 손잡이 횟수 */
+  left: number;
+  round: number;
+  rounds: number;
+  done: boolean;
+  partnerDone: boolean;
 }
 
 export interface FullMap {
@@ -105,7 +155,7 @@ export interface FullMap {
   rubble?: number[];
 }
 
-export interface GameResult {
+export interface ResultStats {
   title: string;
   line: string;
   seconds: number;
@@ -118,13 +168,21 @@ export interface GameResult {
   savedTurns: number;
   bonusSeconds: number;
   finalSecondsLeft: number;
+}
+export interface GameResult extends ResultStats {
   map: FullMap;
   trail: number[];
 }
 
-export type EventKind = 'trap' | 'caught' | 'wrong' | 'door' | 'timeout' | 'finalWrong' | 'halfDone';
+export interface FloodResult extends ResultStats {
+  valves: number;
+  pages: DiaryPage[];
+}
+
+export type EventKind = 'trap' | 'swept' | 'valve' | 'caught' | 'wrong' | 'door' | 'timeout' | 'finalWrong' | 'halfDone';
 
 export interface GameView {
+  chapter: Chapter;
   code: string;
   seat: Seat;
   role: Role;
@@ -139,20 +197,34 @@ export interface GameView {
   savedTurns: number;
   bonusSeconds: number;
   ready: { me: boolean; partner: boolean };
+  /** 끝난 뒤 다음에 할 장으로 고른 것 */
+  pick: { me: Chapter | null; partner: Chapter | null };
   partner: { joined: boolean; online: boolean };
   /** 자리를 잃은 기기가 다시 들어오려고 기다리는지 */
   rejoinRequest: boolean;
-  event: { id: number; kind: EventKind } | null;
+  /** mine: 내가 한 일이거나 내가 당한 일인지 */
+  event: { id: number; kind: EventKind; mine?: boolean } | null;
   rooms?: RoomCell[];
   map?: FullMap & { marker: number | null };
   puzzle?: PuzzleView;
   final?: FinalView;
   timer?: { remainingMs: number; paused: boolean };
   result?: GameResult;
+  /** 2장: 걷기 시작한 방에서 본 내 위치 */
+  at?: { x: number; y: number };
+  chart?: Chart;
+  /** 2장: 수문 앞에 서 있는지 */
+  atGate?: { me: boolean; partner: boolean };
+  diary?: DiaryView;
+  page?: DiaryPage;
+  sluice?: SluiceView;
+  ending?: FloodResult;
 }
 
 export type Action =
-  | { t: 'ready' }
+  | { t: 'ready'; chapter?: Chapter }
+  | { t: 'valve' }
+  | { t: 'pour'; handle: number }
   | { t: 'move'; dir: Dir }
   | { t: 'set'; index: number; value: number }
   | { t: 'lever' }

@@ -132,3 +132,38 @@ export function trailParts(cells: number[], cols: number): number[][] {
   });
   return parts;
 }
+
+const petals = (n: number) =>
+  Array.from({ length: n }, (_, i) => `<path transform="rotate(${((i * 360) / n).toFixed(1)} 24 24)" d="M24 19c-6-4-5-11 0-15 5 4 6 11 0 15z"/>`).join('');
+/** 물길의 문양. 2n과 2n+1은 한 군데만 다르다. */
+export const MARK_BODIES = [
+  // 물고기: 줄무늬 둘, 셋
+  ...['<path d="M20 18v13M26 17v14"/>', '<path d="M18 19v11M23 17v15M28 18v12"/>'].map((s) => `<path d="M6 24c6-10 20-12 28 0-8 12-22 10-28 0zM34 24l8-8v16z"/><circle class="f" cx="12" cy="23" r="1.900"/>${s}`),
+  // 달팽이: 집이 감긴 쪽
+  ...[1, -1].map((f) => `<path d="M5 39h33c5 0 6-6 4-11M42 28l-3-6M42 28l4-5"/><path transform="translate(${f < 0 ? 44 : 0} 0) scale(${f} 1)" d="M22 25c0-3 5-3 5 1 0 5-9 6-10-1-1-8 10-11 15-4 6 9-1 18-10 18-10 0-16-9-14-18"/>`),
+  // 물방울: 아래에 퍼진 물결 둘, 셋
+  ...[2, 3].map((n) => `<path d="M24 4c5 8 9 12 9 17a9 9 0 0 1-18 0c0-5 4-9 9-17z"/>${['M15 36q9 4 18 0', 'M10 40q14 6 28 0', 'M5 44q19 7 38 0'].slice(0, n).map((d) => `<path d="${d}"/>`).join('')}`),
+  // 수련: 꽃잎 다섯, 여섯
+  ...[5, 6].map((n) => `${petals(n)}<circle class="f" cx="24" cy="24" r="3.500"/>`),
+  // 달과 물결: 달이 열린 쪽
+  ...[1, -1].map((f) => `<path transform="translate(${f < 0 ? 48 : 0} 0) scale(${f} 1)" d="M29 5a12 12 0 1 0 0 22 13 13 0 0 1 0-22z"/><path d="M6 35q6-6 12 0t12 0 12 0M6 43q6-6 12 0t12 0 12 0"/>`),
+  // 닻: 고리에 묶인 밧줄이 흐르는 쪽
+  ...[1, -1].map((f) => `<circle cx="24" cy="9" r="4"/><path d="M24 13v29M16 20h16M8 29c1 9 8 13 16 13s15-4 16-13M8 29l-3 5M8 29l5 4M40 29l3 5M40 29l-5 4"/><path transform="translate(${f < 0 ? 48 : 0} 0) scale(${f} 1)" d="M28 8c7-4 8 3 13 0"/>`),
+];
+export const MARK_NAMES = ['물고기', '달팽이', '물방울', '수련', '달', '닻'];
+export const mark = (id: number) => svg(MARK_BODIES[id], 'mark');
+
+/** 찢어진 가장자리. 앞쪽 조각은 오른쪽, 뒤쪽 조각은 왼쪽이 뜯겨 있다. 숫자는 px */
+export function tornEdge(tear: readonly number[], front: boolean): string {
+  const depth = 15;
+  const mid = 18;
+  const points: string[] = [];
+  const at = (x: number, y: number) => points.push(`${front ? `calc(100% - ${(mid - x).toFixed(1)}px)` : `${(mid + x).toFixed(1)}px`} ${y.toFixed(1)}%`);
+  tear.forEach((v, i) => {
+    const bump = v === 0 ? 0 : v === 1 ? depth : -depth;
+    const top = (i * 100) / 3;
+    // 손으로 찢은 종이처럼 조금씩 떨리는 선
+    for (const [t, r] of [[0.06, 0], [0.24, 0.12], [0.36, 0.86], [0.52, 1], [0.66, 0.84], [0.78, 0.1], [0.95, 0]]) at(bump * r + Math.sin((i * 7 + t * 23) * 2.1) * 1.1, top + (t * 100) / 3);
+  });
+  return front ? `polygon(0 0, calc(100% - ${mid}px) 0, ${points.join(', ')}, calc(100% - ${mid}px) 100%, 0 100%)` : `polygon(100% 0, ${mid}px 0, ${points.join(', ')}, ${mid}px 100%, 100% 100%)`;
+}

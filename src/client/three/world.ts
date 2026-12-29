@@ -13,6 +13,7 @@ export class World {
   onMove: (dir: Dir) => void = () => {};
   onCell: (cell: number) => void = () => {};
   onInspect: () => void = () => {};
+  onValve: () => void = () => {};
 
   constructor(canvas: HTMLCanvasElement) {
     this.stage = new Stage(canvas);

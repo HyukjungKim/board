@@ -81,9 +81,62 @@ export const DIFFICULTIES: Record<Difficulty, DifficultyConfig> = {
 };
 
 /** 저장된 방과 맞지 않게 규칙이 바뀌면 올린다. 예전 방은 새 지도로 다시 시작한다. */
-export const RULES_VERSION = 2;
+export const RULES_VERSION = 3;
 
 export const DEFAULT_DIFFICULTY: Difficulty = 'Normal';
+
+export type Chapter = 1 | 2;
+export const CHAPTERS: Record<Chapter, { name: string; line: string }> = {
+  1: { name: '자정의 복도', line: '한 사람은 걷고, 한 사람은 본다.' },
+  2: { name: '물에 잠긴 온실', line: '둘 다 걷는다. 내 길을 열면 상대의 길이 잠긴다.' },
+};
+
+/** 2장. 하트, 여유 턴, 아낀 턴의 값, 지도 뒤집기는 1장의 난이도를 그대로 쓴다. */
+export interface FloodConfig {
+  /** 구역마다 있는 물길 수. 물길마다 밸브가 하나 있다. */
+  canals: number;
+  /** 온실마다 놓는 가구 수 */
+  landmarks: number;
+  /** 최단 풀이에서 밸브를 돌리는 횟수의 하한 */
+  minValves: number;
+  /** 위치를 모르고 시작할 때 주변을 둘러보라고 더 주는 턴 */
+  searchTurns: number;
+  /** 비슷하게 생긴 물길 문양을 섞을지 */
+  similarMarks: boolean;
+  /** 일기 한 장에서 찢어진 줄 수 */
+  tornLines: number;
+  /** 찢어진 자국을 서로 닮게 할지 */
+  similarTears: boolean;
+  /** 마지막 수문에서 한 사람이 맞추는 물탱크 묶음의 수 */
+  tankRounds: number;
+  /** 묶음 하나를 맞추는 데 필요한 손잡이 횟수 */
+  tankPours: number;
+  /** 최단 횟수보다 더 당겨 봐도 되는 횟수. 넘으면 물이 넘쳐 처음부터다. */
+  tankSpare: number;
+  /** 한 사람이 쥔 손잡이 수 */
+  handles: 3 | 4;
+}
+export const FLOOD: Record<Difficulty, FloodConfig> = {
+  Easy: { canals: 2, landmarks: 5, minValves: 2, searchTurns: 0, similarMarks: false, tornLines: 4, similarTears: false, tankRounds: 1, tankPours: 3, tankSpare: 3, handles: 3 },
+  Normal: { canals: 3, landmarks: 6, minValves: 3, searchTurns: 6, similarMarks: true, tornLines: 5, similarTears: true, tankRounds: 2, tankPours: 3, tankSpare: 2, handles: 3 },
+  Hard: { canals: 4, landmarks: 7, minValves: 4, searchTurns: 6, similarMarks: true, tornLines: 6, similarTears: true, tankRounds: 3, tankPours: 3, tankSpare: 1, handles: 4 },
+};
+export const GREENHOUSE = {
+  cols: 4,
+  rows: 4,
+  sections: 3,
+  /** 두 사람의 걸음과 밸브를 모두 더한 최단 풀이의 범위 */
+  minTurns: 12,
+  maxTurns: 26,
+  /** 한 사람이 적어도 이만큼은 걷는다 */
+  minSteps: 4,
+  /** 미로에 추가로 뚫는 통로 수 */
+  extraPassages: 4,
+  /** 물길 하나가 한쪽 온실에서 잠그는 방 수의 범위 */
+  roomsPerCanal: [1, 3],
+  /** 물탱크 한 칸의 높이 */
+  tankSize: 5,
+} as const;
 
 export const MAP = {
   cols: 6,
@@ -124,4 +177,9 @@ export const RANKS: { maxHeartsLost: number; title: string; line: string }[] = [
   { maxHeartsLost: 0, title: '자정을 속인 두 사람', line: '집주인은 아직도 열두 번째 종소리를 기다리고 있다.' },
   { maxHeartsLost: 1, title: '한 박자 빠른 두 사람', line: '외투 자락이 스쳤지만, 잡힌 것은 바람뿐이었다.' },
   { maxHeartsLost: 99, title: '끝내 문을 연 두 사람', line: '상처투성이의 저녁이었다. 그래도 문은 열렸다.' },
+];
+export const FLOOD_RANKS: typeof RANKS = [
+  { maxHeartsLost: 0, title: '물길을 읽은 두 사람', line: '옷자락 하나 젖지 않았다. 온실의 꽃들이 고개를 돌려 배웅했다.' },
+  { maxHeartsLost: 1, title: '젖은 신발의 두 사람', line: '발자국마다 물이 고였지만, 두 줄의 발자국은 끝까지 나란했다.' },
+  { maxHeartsLost: 99, title: '파도를 건넌 두 사람', line: '몇 번을 떠밀려도 서로의 목소리가 들리는 쪽으로 헤엄쳤다.' },
 ];

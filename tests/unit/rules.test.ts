@@ -2,12 +2,15 @@ import { describe, expect, it } from 'vitest';
 import { DIFFICULTIES, FINAL_DOOR, type Difficulty } from '../../src/shared/config';
 import { ALL_FURNITURE, kindOf } from '../../src/shared/furniture';
 import type { Dir } from '../../src/shared/protocol';
-import { act, createGame, expire, setPaused, type GameState } from '../../src/game/engine';
+import { act, expire as expireAny, setPaused as pauseAny, viewFor } from '../../src/game/game';
+import type { GameState } from '../../src/game/engine';
 import { DIRS, neighbor, openExits } from '../../src/game/map';
 import { solveClock, solveGears } from '../../src/game/puzzles';
-import { toMansionDir, viewFor } from '../../src/game/view';
-import { bothReady, LEVELS, must, NOW, openDoor, safeDir, solveFinal, started, toFinal, walk } from './helpers';
+import { toMansionDir } from '../../src/game/view';
+import { bothReady, createGame, LEVELS, must, NOW, openDoor, safeDir, solveFinal, started, toFinal, walk } from './helpers';
 
+const expire = expireAny as (g: GameState, now: number, seed: number) => GameState | null;
+const setPaused = pauseAny as (g: GameState, paused: boolean, now: number) => GameState | null;
 const presence = { code: '1234', joined: [true, true] as [boolean, boolean], online: [true, true] as [boolean, boolean], rejoinRequest: false };
 const see = (g: GameState, seat: 0 | 1, now = NOW) => viewFor(g, seat, presence, now);
 

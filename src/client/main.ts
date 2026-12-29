@@ -1,10 +1,11 @@
 import '@fontsource/gowun-batang/korean-700.css';
 import '@fontsource/gowun-batang/latin-700.css';
 import './style.css';
-import { DEFAULT_DIFFICULTY, DIFFICULTIES, FINAL_DOOR, type Difficulty } from '../shared/config';
+import { DEFAULT_DIFFICULTY, DIFFICULTIES, FINAL_DOOR, type Chapter, type Difficulty } from '../shared/config';
 import type { Dir, EventKind, GameView, Pulse } from '../shared/protocol';
 import { isLit } from './blink';
 import { connect, currentRoom, forgetCurrent, forgetLast, isSolo, lastRoom, markSolo, remember, soloSeats, type Link, type LinkState } from './net';
+import { GARDEN_NAMES } from './flood-screens';
 import * as screens from './screens';
 import * as sound from './sound';
 import { THEMES } from './three/room';
@@ -29,7 +30,7 @@ function openWorld(): World | null {
 }
 const world = openWorld();
 
-const local: screens.LocalState = { difficulty: DEFAULT_DIFFICULTY, pin: null, close: false, hand: 'hour', flat: !world, muted: sound.isMuted(), solo: false };
+const local: screens.LocalState = { difficulty: DEFAULT_DIFFICULTY, chapter: 1, sheet: false, piece: null, pin: null, close: false, hand: 'hour', flat: !world, muted: sound.isMuted(), solo: false };
 
 /** 이 창이 맡은 자리. 보통 하나이고, 혼자 해보기에서는 둘이다. */
 interface Desk {
@@ -52,8 +53,28 @@ const TOASTS: Record<EventKind, string> = {
   door: '문이 열렸다! 집주인을 멀리 따돌렸다.',
   timeout: '시간이 다 됐다. 하트 1개를 잃었다.',
   finalWrong: `틀렸다. ${FINAL_DOOR.wrongAnswerSeconds}초가 사라졌다.`,
+  swept: '물이 밀려왔다! 하트 1개를 잃었다.',
+  valve: '',
   halfDone: '절반이 풀렸다. 나머지 절반을 서두르자!',
 };
+
+/** 2장에서만 다르게 말하는 일들 */
+function floodToast(kind: EventKind, mine: boolean): string {
+  switch (kind) {
+    case 'swept':
+      return mine ? '물에 휩쓸렸다! 하트 1개를 잃고 처음 방으로 떠내려왔다.' : '상대가 물에 휩쓸렸다! 하트 1개를 잃었다.';
+    case 'valve':
+      return mine ? '' : '벽 속에서 물 흐르는 소리가 난다.';
+    case 'wrong':
+      return '이야기가 이어지지 않는다. 집주인이 한 칸 다가왔다.';
+    case 'door':
+      return '일기가 이어졌다! 집주인을 멀리 따돌렸다.';
+    case 'finalWrong':
+      return `물이 넘쳤다. ${FINAL_DOOR.wrongAnswerSeconds}초가 사라졌다.`;
+    default:
+      return TOASTS[kind];
+  }
+}
 
 let toastTimer = 0;
 function toast(text: string, bad = false): void {
@@ -92,6 +113,10 @@ function curtain(next: GameView): void {
     explore: [`${next.section + 1}번째 구역`, THEMES[next.section].name],
     door: ['잠긴 문', next.section === 0 ? '태엽 자물쇠' : '등대 신호'],
   };
+  if (next.chapter === 2) {
+    titles.explore = [`${next.section + 1}번째 온실`, GARDEN_NAMES[next.section]];
+    titles.door = ['잠긴 문', '찢어진 일기'];
+  }
   const [small, big] = titles[next.phase] ?? ['', ''];
   veil.querySelector('b')!.textContent = small;
   veil.querySelector('span')!.textContent = big;
@@ -113,9 +138,12 @@ function onView(from: Desk, next: GameView): void {
   const before = view;
   const moved = !before || before.round !== next.round || before.phase !== next.phase || before.section !== next.section;
   // 방을 옮기면 가까이 보던 것을 멈춘다.
-  if (moved || (next.role === 'mover' && before.gap !== next.gap)) local.close = false;
+  const at = (v: GameView | null) => v?.at && `${v.at.x},${v.at.y}`;
+  const stepped = next.chapter === 2 ? at(before) !== at(next) : next.role === 'mover' && before?.gap !== next.gap;
+  if (moved || (stepped && !local.sheet)) local.close = false;
   if (moved) {
-    local.pin = null;
+    local.pin = local.piece = null;
+    local.sheet = false;
     local.hand = 'hour';
     window.scrollTo(0, 0);
     if (before) curtain(next);
@@ -126,19 +154,21 @@ function onView(from: Desk, next: GameView): void {
   if (before && next.event && next.event.id !== (before.round === next.round ? before.event?.id : undefined)) {
     const { kind } = next.event;
     heard = kind;
-    const bad = kind !== 'door' && kind !== 'halfDone';
+    const bad = !['door', 'halfDone', 'valve'].includes(kind);
+    if (kind === 'swept') local.sheet = local.close = false;
     const lostAgain = kind === 'door' && !DIFFICULTIES[next.difficulty].guideSeesPosition;
-    toast(lostAgain ? '문이 열렸다! 그런데 문 너머는 엉뚱한 방이다.' : TOASTS[kind], bad);
+    const text = next.chapter === 2 ? floodToast(kind, next.event.mine ?? true) : lostAgain ? '문이 열렸다! 그런데 문 너머는 엉뚱한 방이다.' : TOASTS[kind];
+    if (text) toast(text, bad);
     if (bad) navigator.vibrate?.(kind === 'wrong' || kind === 'finalWrong' ? 80 : [120, 60, 180]);
   }
-  if (before?.phase === 'explore' && next.gap !== before.gap && next.role === 'mover' && !heard) sound.play.step();
+  if (before?.phase === 'explore' && stepped && !heard) sound.play.step();
   view = next;
   deadline = from.deadline;
   setMusic();
   render();
   if (heard) {
     world?.effect(heard);
-    ({ trap: sound.play.trap, caught: sound.play.caught, wrong: sound.play.wrong, finalWrong: sound.play.wrong, timeout: sound.play.lose, door: sound.play.door, halfDone: sound.play.half })[heard]();
+    ({ trap: sound.play.trap, caught: sound.play.caught, wrong: sound.play.wrong, finalWrong: sound.play.wrong, timeout: sound.play.lose, door: sound.play.door, halfDone: sound.play.half, swept: sound.play.swept, valve: sound.play.valve })[heard]();
   }
 }
 
@@ -196,7 +226,8 @@ function swap(role: string): void {
   if (!other || other === desk) return;
   desk = other;
   view = other.view;
-  local.close = false;
+  local.close = local.sheet = false;
+  local.pin = local.piece = null;
   deadline = other.deadline;
   setMusic();
   render();
@@ -214,7 +245,7 @@ function goHome(text = ''): void {
 async function create(button: HTMLButtonElement, solo = false): Promise<void> {
   button.disabled = true;
   try {
-    const response = await fetch('/api/rooms', { method: 'POST', body: JSON.stringify({ difficulty: local.difficulty }) });
+    const response = await fetch('/api/rooms', { method: 'POST', body: JSON.stringify({ difficulty: local.difficulty, chapter: local.chapter }) });
     if (!response.ok) throw new Error(String(response.status));
     const { code, token } = (await response.json()) as { code: string; token: string };
     remember(code, token);
@@ -238,7 +269,8 @@ document.addEventListener('visibilitychange', () => {
 });
 
 function move(dir: Dir): void {
-  if (view?.phase !== 'explore' || !view.rooms?.find((r) => !r.dx && !r.dy)?.exits.includes(dir)) return;
+  const here = view?.phase === 'explore' ? view.rooms?.find((r) => !r.dx && !r.dy) : null;
+  if (!here?.exits.includes(dir) || here.wet?.includes(dir)) return;
   world?.expect(dir);
   desk?.link?.send({ t: 'move', dir });
 }
@@ -256,26 +288,48 @@ function pin(cell: number): void {
 if (world) {
   world.onMove = move;
   world.onInspect = inspect;
+  world.onValve = () => app.querySelector<HTMLButtonElement>('[data-act="valve"]')?.click();
   world.onCell = (cell) => {
-    if (view?.map?.marker === null) pin(cell);
+    if (view?.map?.marker === null || view?.chart?.marker === null) pin(cell);
   };
 }
 
 function perform(el: HTMLElement): void {
   const { act, value, dir, index, code } = el.dataset;
-  if (act === 'set') sound.play.gear();
+  if (act === 'set' || act === 'pour') sound.play.gear();
+  else if (act === 'paste' || act === 'piece') sound.play.paper();
   else if (act === 'bell') sound.play.bell(Number(value));
   else if (act !== 'move') sound.play.tap();
   switch (act) {
     case 'difficulty':
       local.difficulty = value as Difficulty;
       return render();
+    case 'chapter':
+      local.chapter = Number(value) as Chapter;
+      return render();
+    case 'sheet':
+      local.sheet = value === '1';
+      local.close = false;
+      return render();
+    case 'piece':
+      local.piece = local.piece === Number(value) ? null : Number(value);
+      return render();
+    case 'paste': {
+      const piece = local.piece;
+      local.piece = null;
+      if (piece !== null) desk?.link?.send({ t: 'set', index: Number(index), value: piece });
+      return render();
+    }
+    case 'valve':
+      return desk?.link?.send({ t: 'valve' });
+    case 'pour':
+      return desk?.link?.send({ t: 'pour', handle: Number(value) });
     case 'create':
       return void create(el as HTMLButtonElement);
     case 'enter':
       return enter(code!, isSolo(code!));
     case 'leave':
-      if (view && ['explore', 'door', 'ready', 'final'].includes(view.phase) && !confirm('방에서 나갈까요? 처음 화면에서 다시 돌아올 수 있습니다.')) return;
+      if (view && ['explore', 'door', 'page', 'ready', 'final'].includes(view.phase) && !confirm('방에서 나갈까요? 처음 화면에서 다시 돌아올 수 있습니다.')) return;
       return goHome();
     case 'mute':
       sound.toggleMute();
@@ -293,7 +347,7 @@ function perform(el: HTMLElement): void {
     case 'solo':
       return void create(el as HTMLButtonElement, true);
     case 'ready':
-      for (const d of desks) d.link?.send({ t: 'ready' });
+      for (const d of desks) d.link?.send(el.dataset.chapter ? { t: 'ready', chapter: Number(el.dataset.chapter) as Chapter } : { t: 'ready' });
       return;
     case 'lever':
     case 'clock':

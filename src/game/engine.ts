@@ -1,5 +1,6 @@
-import { DIFFICULTIES, FINAL_DOOR, MAP, RULES_VERSION, type Difficulty } from '../shared/config';
-import type { Action, Dir, EventKind, Phase, Role, Seat } from '../shared/protocol';
+import { DIFFICULTIES, MAP, RULES_VERSION, type Difficulty } from '../shared/config';
+import type { Action, Dir, Role, Seat } from '../shared/protocol';
+import { bankTurns, chase as chaseCore, emit, finishHalf, freshCore, loseHeart, pressReady, reachFinal, roleOf, running, startFinal, timeUp, wrongFinal, type Core } from './core';
 import { generateMansion, neighbor, openExits, safeSteps, type Mansion } from './map';
 import {
   BELLS,
@@ -17,46 +18,19 @@ import {
 } from './puzzles';
 import { makeRng } from './rng';
 
-export interface Stats {
-  moves: number;
-  trapsHit: number;
-  catches: number;
-  timeouts: number;
-  startedAt: number;
-  endedAt: number;
-}
-
-export interface GameState {
-  /** 이 판을 만든 규칙의 번호 */
-  rules: number;
-  difficulty: Difficulty;
-  round: number;
-  seed: number;
-  moverSeat: Seat;
-  phase: Phase;
-  ready: [boolean, boolean];
+/** 1장의 상태 */
+export interface GameState extends Core {
+  chapter: 1;
   map: Mansion;
   pos: number;
   visited: number[];
   trail: number[];
   sprung: number[];
-  hearts: number;
-  section: number;
-  gap: number;
-  gapMax: number;
-  caughtHere: boolean;
-  savedTurns: number;
-  bonusSeconds: number;
   gears: GearPuzzle;
   lamps: LampPuzzle;
   final: FinalPuzzle;
-  /** 흐르는 중이면 endsAt, 멈췄으면 remainingMs를 쓴다 */
-  timer: { endsAt: number | null; remainingMs: number };
-  event: { id: number; kind: EventKind } | null;
-  stats: Stats;
 }
 
-export const roleOf = (state: GameState, seat: Seat): Role => (state.moverSeat === seat ? 'mover' : 'guide');
 export const deviceRole = (section: number): Role => (section === 0 ? 'mover' : 'guide');
 const config = (state: GameState) => DIFFICULTIES[state.difficulty];
 
@@ -67,42 +41,31 @@ export function doorOperations(state: GameState, section: number): number {
   return 0;
 }
 
-function buildRound(difficulty: Difficulty, seed: number, round: number, moverSeat: Seat): GameState {
+export function buildRound(difficulty: Difficulty, seed: number, round: number, moverSeat: Seat): GameState {
   const rng = makeRng(seed);
   const settings = DIFFICULTIES[difficulty];
   const map = generateMansion(rng, settings);
   const state: GameState = {
+    ...freshCore(),
+    chapter: 1,
     rules: RULES_VERSION,
     difficulty,
     round,
     seed,
     moverSeat,
-    phase: 'lobby',
-    ready: [false, false],
     map,
     pos: map.entries[0],
     visited: [map.entries[0]],
     trail: [map.entries[0]],
     sprung: [],
     hearts: settings.hearts,
-    section: 0,
-    gap: 0,
-    gapMax: 0,
-    caughtHere: false,
-    savedTurns: 0,
-    bonusSeconds: 0,
     gears: makeGears(rng, settings),
     lamps: makeLamps(rng, settings),
     final: makeFinal(rng, settings),
-    timer: { endsAt: null, remainingMs: 0 },
-    event: null,
-    stats: { moves: 0, trapsHit: 0, catches: 0, timeouts: 0, startedAt: 0, endedAt: 0 },
   };
   resetGap(state);
   return state;
 }
-
-export const createGame = (difficulty: Difficulty, seed: number) => buildRound(difficulty, seed, 1, 0);
 
 /** 다음 상태를 돌려준다. 할 수 없는 행동이면 null. 원래 상태는 바꾸지 않는다. */
 export function act(current: GameState, seat: Seat, action: Action, now: number, nextSeed: number): GameState | null {
@@ -114,7 +77,7 @@ function apply(state: GameState, seat: Seat, action: Action, now: number, nextSe
   const role = roleOf(state, seat);
   switch (action.t) {
     case 'ready':
-      return readyUp(state, seat, now, nextSeed);
+      return readyUp(state, seat, now);
     case 'move':
       return role === 'mover' && state.phase === 'explore' ? move(state, action.dir) : null;
     case 'set':
@@ -131,34 +94,16 @@ function apply(state: GameState, seat: Seat, action: Action, now: number, nextSe
   }
 }
 
-const running = (state: GameState, now: number) =>
-  state.phase === 'final' && state.timer.endsAt !== null && state.timer.endsAt > now;
-
-function readyUp(state: GameState, seat: Seat, now: number, nextSeed: number): GameState | null {
-  if (state.phase === 'explore' || state.phase === 'door' || state.phase === 'final') return null;
-  if (state.ready[seat]) return null;
-  state.ready[seat] = true;
-  if (!state.ready[0] || !state.ready[1]) return state;
-  state.ready = [false, false];
-
-  if (state.phase === 'lobby') {
+function readyUp(state: GameState, seat: Seat, now: number): GameState | null {
+  if (state.phase !== 'lobby' && state.phase !== 'ready') return null;
+  const both = pressReady(state, seat);
+  if (!both) return both === null ? null : state;
+  if (state.phase === 'ready') startFinal(state, now);
+  else {
     state.phase = 'explore';
     state.stats.startedAt = now;
-    return state;
   }
-  if (state.phase === 'ready') {
-    state.phase = 'final';
-    const ms = (FINAL_DOOR.seconds + state.bonusSeconds) * 1000;
-    state.timer = { endsAt: now + ms, remainingMs: ms };
-    return state;
-  }
-  // 탈출했으면 역할을 바꾸고, 실패했으면 같은 역할로 새 지도에서 시작한다.
-  const moverSeat = (state.phase === 'won' ? 1 - state.moverSeat : state.moverSeat) as Seat;
-  return buildRound(state.difficulty, nextSeed, state.round + 1, moverSeat);
-}
-
-function emit(state: GameState, kind: EventKind): void {
-  state.event = { id: (state.event?.id ?? 0) + 1, kind };
+  return state;
 }
 
 function resetGap(state: GameState): void {
@@ -170,23 +115,7 @@ function resetGap(state: GameState): void {
   state.gapMax = state.gap;
 }
 
-function loseHeart(state: GameState): void {
-  state.hearts -= 1;
-  if (state.hearts > 0) return;
-  state.phase = 'lost';
-  state.ready = [false, false];
-}
-
-/** 추격자가 한 칸 다가온다. alreadyHurt면 이번 행동에서 하트를 또 잃지 않는다. */
-function chase(state: GameState, alreadyHurt = false): void {
-  state.gap -= 1;
-  if (state.gap > 0) return;
-  state.caughtHere = true;
-  state.stats.catches += 1;
-  if (!alreadyHurt) loseHeart(state);
-  if (state.phase !== 'lost') resetGap(state);
-  emit(state, 'caught');
-}
+const chase = (state: GameState, alreadyHurt = false) => chaseCore(state, resetGap, alreadyHurt);
 
 function move(state: GameState, dir: Dir): GameState | null {
   if (![0, 1, 2, 3].includes(dir) || !(openExits(state.map)[state.pos] & (1 << dir))) return null;
@@ -205,10 +134,7 @@ function move(state: GameState, dir: Dir): GameState | null {
   }
   // 마지막 문에 닿으면 추격자는 더 움직이지 않는다.
   if (state.pos === state.map.doors[MAP.sections - 1]) {
-    state.gap -= 1;
-    bankTurns(state);
-    state.bonusSeconds = Math.min(FINAL_DOOR.maxBonusSeconds, state.savedTurns * config(state).secondsPerSavedTurn);
-    state.phase = 'ready';
+    reachFinal(state);
     return state;
   }
   chase(state, trapped);
@@ -216,10 +142,6 @@ function move(state: GameState, dir: Dir): GameState | null {
     state.phase = 'door';
   }
   return state;
-}
-
-function bankTurns(state: GameState): void {
-  if (!state.caughtHere) state.savedTurns += Math.max(0, state.gap);
 }
 
 function setPart(state: GameState, index: number, value: number): GameState | null {
@@ -259,11 +181,7 @@ function pullLever(state: GameState): GameState | null {
   return state;
 }
 
-function wrongFinal(state: GameState, now: number, nextSeed: number): GameState {
-  state.timer.endsAt! -= FINAL_DOOR.wrongAnswerSeconds * 1000;
-  emit(state, 'finalWrong');
-  return expire(state, now, nextSeed) ?? state;
-}
+const renew = (seed: number) => (state: GameState) => void (state.final = makeFinal(makeRng(seed), config(state)));
 
 function useClock(state: GameState, action: Extract<Action, { t: 'hand' | 'clock' }>, now: number, nextSeed: number): GameState | null {
   const { clock } = state.final;
@@ -274,9 +192,10 @@ function useClock(state: GameState, action: Extract<Action, { t: 'hand' | 'clock
     return state;
   }
   const answer = solveClock(state.final);
-  if (clock.hour !== answer.hour || clock.minute !== answer.minute) return wrongFinal(state, now, nextSeed);
+  if (clock.hour !== answer.hour || clock.minute !== answer.minute) return wrongFinal(state, now, renew(nextSeed));
   clock.done = true;
-  return finishHalf(state, now);
+  finishHalf(state, state.final.bells.done, now);
+  return state;
 }
 
 function ringBell(state: GameState, bell: number, now: number, nextSeed: number): GameState | null {
@@ -286,45 +205,12 @@ function ringBell(state: GameState, bell: number, now: number, nextSeed: number)
   if (bells.rung.length < BELLS) return state;
   const correct = solveBells(state.final, bells.round).every((b, i) => b === bells.rung[i]);
   bells.rung = [];
-  if (!correct) return wrongFinal(state, now, nextSeed);
+  if (!correct) return wrongFinal(state, now, renew(nextSeed));
   bells.round += 1;
   if (bells.round < bells.wallpapers.length) return state;
   bells.done = true;
-  return finishHalf(state, now);
-}
-
-function finishHalf(state: GameState, now: number): GameState {
-  if (!state.final.clock.done || !state.final.bells.done) {
-    emit(state, 'halfDone');
-    return state;
-  }
-  state.phase = 'won';
-  state.ready = [false, false];
-  state.timer = { endsAt: null, remainingMs: Math.max(0, state.timer.endsAt! - now) };
-  state.stats.endedAt = now;
+  finishHalf(state, state.final.clock.done, now);
   return state;
 }
 
-/** 시간이 다 됐으면 하트를 하나 잃고, 새 퍼즐로 마지막 문 앞에 다시 선다. */
-export function expire(current: GameState, now: number, nextSeed: number): GameState | null {
-  if (current.phase !== 'final' || current.timer.endsAt === null || current.timer.endsAt > now) return null;
-  const state = structuredClone(current);
-  state.stats.timeouts += 1;
-  state.timer = { endsAt: null, remainingMs: 0 };
-  state.phase = 'ready';
-  state.ready = [false, false];
-  state.final = makeFinal(makeRng(nextSeed), config(state));
-  loseHeart(state);
-  emit(state, 'timeout');
-  return state;
-}
-
-/** 두 사람이 모두 연결돼 있을 때만 마지막 문의 시간이 흐른다. */
-export function setPaused(current: GameState, paused: boolean, now: number): GameState | null {
-  if (current.phase !== 'final' || (current.timer.endsAt === null) === paused) return null;
-  const state = structuredClone(current);
-  state.timer = paused
-    ? { endsAt: null, remainingMs: Math.max(1, state.timer.endsAt! - now) }
-    : { endsAt: now + state.timer.remainingMs, remainingMs: state.timer.remainingMs };
-  return state;
-}
+export const expire = (current: GameState, now: number, nextSeed: number) => timeUp(current, now, renew(nextSeed));

@@ -1,6 +1,8 @@
 import { DIFFICULTIES, type Difficulty } from '../../src/shared/config';
 import type { Action, Dir, Seat } from '../../src/shared/protocol';
-import { act, createGame, deviceRole, roleOf, type GameState } from '../../src/game/engine';
+import { roleOf } from '../../src/game/core';
+import { buildRound, deviceRole, type GameState } from '../../src/game/engine';
+import { act } from '../../src/game/game';
 import { DIRS, distances, neighbor, openExits } from '../../src/game/map';
 import { solveBells, solveClock, solveGears, solveLamps } from '../../src/game/puzzles';
 
@@ -11,8 +13,9 @@ export const NOW = 1_000_000;
 export function must(g: GameState, seat: Seat, action: Action, now = NOW): GameState {
   const next = act(g, seat, action, now, 77);
   if (!next) throw new Error(`거절된 행동: ${JSON.stringify(action)} (${g.phase})`);
-  return next;
+  return next as GameState;
 }
+export const createGame = (level: Difficulty, seed: number) => buildRound(level, seed, 1, 0);
 export const bothReady = (g: GameState, now = NOW) => must(must(g, 0, { t: 'ready' }, now), 1, { t: 'ready' }, now);
 export const started = (level: Difficulty, seed: number) => bothReady(createGame(level, seed));
 
