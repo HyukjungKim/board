@@ -1,9 +1,10 @@
 import * as THREE from 'three';
+import { kindOf } from '../../shared/furniture';
 import type { Dir, GameView, RoomCell } from '../../shared/protocol';
 import { hero, landlord, type Figure } from './figures';
 import { clamp01, damp, dispose, ease, easeOutBack, halo, Kit } from './kit';
 import { addDust, backdrop } from './light';
-import { addProp } from './props';
+import { addProp, propBox } from './props';
 import { addRoom, addRubble, addTrap, CELL, floorGeometry, floorMaterial, THEMES } from './room';
 import type { Framing, Play, Stage } from './stage';
 
@@ -13,6 +14,21 @@ const STEP: [number, number][] = [
   [0, 1],
   [-1, 0],
 ];
+/** 이동 담당은 가구를 가리지 않도록 방의 앞쪽 구석에 선다. */
+const STAND = new THREE.Vector3(0.5, 0, 0.45);
+
+/** 통로와 화살표를 막지 않으면서 가장 크게 보이는 가구의 자리 */
+function placeProp(id: number): { box: THREE.Box3; at: [number, number, number]; scale: number } {
+  const box = propBox(id);
+  const size = box.getSize(new THREE.Vector3());
+  const scale = Math.min(1.12, 0.96 / size.x, 0.9 / size.z, 1.35 / size.y);
+  const middle = box.getCenter(new THREE.Vector3()).multiplyScalar(scale);
+  const at: [number, number, number] = [-0.35 - middle.x, 0, -0.37 - middle.z];
+  const place = (v: THREE.Vector3) => v.multiplyScalar(scale).add(new THREE.Vector3(...at));
+  place(box.min);
+  place(box.max);
+  return { box, at, scale };
+}
 const key = (x: number, y: number) => `${x},${y}`;
 
 interface Node {
@@ -25,6 +41,13 @@ interface Node {
 export class WalkScene implements Play {
   readonly scene = new THREE.Scene();
   onMove: (dir: Dir) => void = () => {};
+  onInspect: () => void = () => {};
+  /** 지금 방의 가구가 차지하는 자리와, 그것을 가까이 보고 있는지 */
+  private prop: THREE.Box3 | null = null;
+  private close = false;
+  /** 방 가운데를 따라가는 점. 카메라가 이 점을 본다. */
+  private base = new THREE.Vector3();
+  private aside = 1;
   private nodes = new Map<string, Node>();
   private at = { x: 0, y: 0 };
   private expected: Dir | null = null;
@@ -60,7 +83,7 @@ export class WalkScene implements Play {
     this.scene.add(moon);
 
     this.player = hero(seat);
-    this.player.root.scale.setScalar(0.86);
+    this.player.root.scale.setScalar(0.78);
     this.light.castShadow = true;
     this.light.shadow.mapSize.set(1024, 1024);
     this.light.shadow.bias = -0.002;
@@ -76,20 +99,22 @@ export class WalkScene implements Play {
     this.expected = dir;
   }
 
-  sync(view: GameView): void {
+  sync(view: GameView, close: boolean): void {
     const rooms = view.rooms!;
     const move = this.locate(rooms);
     if (move === null) {
       for (const n of this.nodes.values()) this.drop(n.group);
       this.nodes.clear();
       this.at = { x: 0, y: 0 };
-      this.player.root.position.set(0, 0, 0.25);
-      this.from.copy(this.player.root.position);
+      this.base.set(0, 0, 0);
+      this.from.copy(this.base);
+      this.path = [];
+      this.walked = 1;
     } else if (move) {
       this.at.x += move[0];
       this.at.y += move[1];
-      this.from.copy(this.player.root.position);
-      this.path = [new THREE.Vector3(this.at.x * CELL, 0, this.at.y * CELL + 0.25)];
+      this.from.copy(this.base);
+      this.path = [new THREE.Vector3(this.at.x * CELL, 0, this.at.y * CELL)];
       this.walked = 0;
       this.heading = Math.atan2(move[0], move[1]);
     }
@@ -106,7 +131,10 @@ export class WalkScene implements Play {
       this.nodes.set(key(x, y), { cell, group, born: old || this.fresh ? -9 : this.time + 0.02 });
     }
     this.fresh = false;
-    this.placeArrows(rooms.find((r) => !r.dx && !r.dy)!);
+    const here = rooms.find((r) => !r.dx && !r.dy)!;
+    this.prop = here.landmark === null ? null : placeProp(here.landmark).box.translate(new THREE.Vector3(this.at.x * CELL, 0, this.at.y * CELL));
+    this.close = close && this.prop !== null;
+    this.placeArrows(here);
   }
 
   private drop(group: THREE.Group): void {
@@ -143,7 +171,10 @@ export class WalkScene implements Play {
     const exits = [...cell.exits, ...cell.blocked].reduce((bits: number, d) => bits | (1 << d), 0);
     addRoom(k, this.theme, [0, 0, 0], { exits, heights: [0.98, 0.62, 0.13, 0.62], seed: (x + 40) * 97 + y * 13, decorate: true });
     // 가구는 다니는 길을 막지 않도록 구석에 놓는다.
-    if (cell.landmark !== null) addProp(k, cell.landmark, [-0.44, 0, -0.42], 0.86, 0.18);
+    if (cell.landmark !== null) {
+      const { at, scale } = placeProp(cell.landmark);
+      addProp(k, cell.landmark, at, scale);
+    }
     for (const dir of cell.blocked) addRubble(k, [STEP[dir][0] * 0.84, 0, STEP[dir][1] * 0.84], dir % 2 === 1);
     if (cell.sprung) addTrap(k, [0.1, 0, 0.2], false, 0.95);
     const group = k.build();
@@ -151,7 +182,7 @@ export class WalkScene implements Play {
     floor.position.y = 0.001;
     floor.receiveShadow = true;
     group.add(floor);
-    if (cell.landmark !== null && cell.landmark % 16 === 4) {
+    if (cell.landmark !== null && kindOf(cell.landmark) === 4) {
       const flame = halo('#ffb74d', 1.5, 0.5);
       flame.position.set(-0.44, 1, -0.3);
       group.add(flame);
@@ -176,11 +207,20 @@ export class WalkScene implements Play {
   }
 
   tap(ray: THREE.Raycaster): boolean {
+    if (this.close) {
+      this.onInspect();
+      return true;
+    }
     const hit = ray.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), new THREE.Vector3());
     if (!hit) return false;
     const dx = hit.x / CELL - this.at.x;
     const dy = hit.z / CELL - this.at.y;
-    if (Math.max(Math.abs(dx), Math.abs(dy)) < 0.42 || Math.max(Math.abs(dx), Math.abs(dy)) > 1.6) return false;
+    const onArrow = this.arrows.some(({ dir }) => Math.hypot(dx - STEP[dir][0] * 0.33, dy - STEP[dir][1] * 0.33) < 0.1);
+    if (!onArrow && this.prop && ray.ray.intersectsBox(this.prop)) {
+      this.onInspect();
+      return true;
+    }
+    if ((!onArrow && Math.max(Math.abs(dx), Math.abs(dy)) < 0.42) || Math.max(Math.abs(dx), Math.abs(dy)) > 1.6) return false;
     this.onMove((Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 1 : 3) : dy > 0 ? 2 : 0) as Dir);
     return true;
   }
@@ -190,10 +230,15 @@ export class WalkScene implements Play {
   }
 
   framing(): Framing {
-    const p = this.player.root.position;
-    const target = new THREE.Vector3(p.x, 0.35, p.z - 0.1);
+    if (this.close && this.prop) {
+      const { min, max } = this.prop;
+      const corners = [0, 1, 2, 3, 4, 5, 6, 7].map((i) => new THREE.Vector3(i & 1 ? max.x : min.x, i & 2 ? max.y : min.y, i & 4 ? max.z : min.z));
+      return { target: this.prop.getCenter(new THREE.Vector3()), points: corners, pitch: 0.36, yaw: 0.08, fov: 30 };
+    }
+    const p = this.base;
+    const target = new THREE.Vector3(p.x, 0.35, p.z + 0.02);
     const corner = (x: number, z: number) => new THREE.Vector3(target.x + x, 0, target.z + z);
-    return { target, points: [corner(-1.42, 1.3), corner(1.42, 1.3), corner(-1.42, -1.5), corner(1.42, -1.5)], pitch: 0.8, yaw: 0, fov: 34 };
+    return { target, points: [corner(-1.26, 1.2), corner(1.26, 1.2), corner(-1.26, -1.4), corner(1.26, -1.4)], pitch: 0.8, yaw: 0, fov: 34 };
   }
 
   update(time: number, dt: number, stage: Stage): void {
@@ -202,11 +247,15 @@ export class WalkScene implements Play {
     let stride = 0;
     if (this.walked < 1 && this.path.length) {
       this.walked = Math.min(1, this.walked + dt / 0.52);
-      root.position.lerpVectors(this.from, this.path[0], this.walked);
+      this.base.lerpVectors(this.from, this.path[0], this.walked);
       stride = Math.min(1, (1 - Math.abs(this.walked * 2 - 1)) * 3 + 0.35);
     }
+    // 통로를 지날 때는 가운데로 모이고, 방에 들어서면 앞쪽 구석으로 비켜선다.
+    this.aside = damp(this.aside, this.walked < 1 ? (this.walked * 2 - 1) ** 2 : 1, 16, dt);
+    root.position.copy(this.base).addScaledVector(STAND, this.aside);
+    root.visible = !this.close;
     // 멈추면 보는 사람 쪽으로 돌아선다.
-    const goal = this.walked < 1 ? this.heading : 0.25;
+    const goal = this.walked < 1 ? this.heading : -0.35;
     let turn = (goal - root.rotation.y) % (Math.PI * 2);
     if (turn > Math.PI) turn -= Math.PI * 2;
     if (turn < -Math.PI) turn += Math.PI * 2;
@@ -227,7 +276,7 @@ export class WalkScene implements Play {
       n.group.visible = t > 0;
     }
     this.arrowRoot.position.set(this.at.x * CELL, 0, this.at.y * CELL);
-    this.arrowRoot.visible = this.walked >= 1;
+    this.arrowRoot.visible = this.walked >= 1 && !this.close;
     for (const { group, dir } of this.arrows) {
       const push = 0.63 + Math.sin(time * 3.4) * 0.05;
       group.position.set(STEP[dir][0] * push, 0.07, STEP[dir][1] * push);
@@ -255,7 +304,7 @@ export class WalkScene implements Play {
     const goal = new THREE.Vector3(p.x - 1.12 - away * 0.13, 0.1, p.z - 0.3 - away * 0.16);
     this.ghost.root.position.lerp(goal, 1 - Math.exp(-3 * dt));
     this.ghost.root.scale.setScalar(Math.max(0.001, this.haunt * 0.95));
-    this.ghost.root.visible = this.haunt > 0.03;
+    this.ghost.root.visible = this.haunt > 0.03 && !this.close;
     this.ghost.root.rotation.y = 0.75;
     this.ghost.animate(time, 0);
   }

@@ -13,6 +13,7 @@ export class World {
   private recent = new Map<string, Play>();
   onMove: (dir: Dir) => void = () => {};
   onCell: (cell: number) => void = () => {};
+  onInspect: () => void = () => {};
 
   constructor(canvas: HTMLCanvasElement) {
     this.stage = new Stage(canvas);
@@ -32,7 +33,7 @@ export class World {
     return play;
   }
 
-  sync(view: GameView | null, pin: number | null, app: HTMLElement): void {
+  sync(view: GameView | null, { pin, close }: { pin: number | null; close: boolean }, app: HTMLElement): void {
     this.stage.focus(app.querySelector<HTMLElement>('.viewport'));
     if (!view) {
       this.use('home', () => new HomeScene());
@@ -43,8 +44,9 @@ export class World {
       this.use(`walk:${view.round}:${view.section}`, () => {
         const scene = new WalkScene(view.seat, view.section);
         scene.onMove = (dir) => this.onMove(dir);
+        scene.onInspect = () => this.onInspect();
         return scene;
-      }).sync(view);
+      }).sync(view, close);
       return;
     }
     const board = (state: BoardState, key: string) =>
@@ -55,7 +57,7 @@ export class World {
       }).sync(state);
     if (view.phase === 'explore' && view.map) {
       const { map } = view;
-      board({ map, section: view.section, gap: view.gap, marker: map.marker, named: !DIFFICULTIES[view.difficulty].twinPairs, pin: map.marker === null ? pin : null }, `board:${view.round}`);
+      board({ map, section: view.section, gap: view.gap, marker: map.marker, named: !DIFFICULTIES[view.difficulty].lookalikes.length, pin: map.marker === null ? pin : null }, `board:${view.round}`);
       return;
     }
     if (view.phase === 'won' && view.result) {

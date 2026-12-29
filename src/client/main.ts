@@ -29,7 +29,7 @@ function openWorld(): World | null {
 }
 const world = openWorld();
 
-const local: screens.LocalState = { difficulty: DEFAULT_DIFFICULTY, pin: null, hand: 'hour', flat: !world, muted: sound.isMuted(), solo: false };
+const local: screens.LocalState = { difficulty: DEFAULT_DIFFICULTY, pin: null, close: false, hand: 'hour', flat: !world, muted: sound.isMuted(), solo: false };
 
 /** 이 창이 맡은 자리. 보통 하나이고, 혼자 해보기에서는 둘이다. */
 interface Desk {
@@ -67,7 +67,7 @@ function render(): void {
   const linkState = desk?.state;
   if (!desk) {
     app.innerHTML = screens.home(local, lastRoom(), notice);
-    world?.sync(null, null, app);
+    world?.sync(null, local, app);
     return;
   }
   const leave = '<button data-act="leave">처음으로</button>';
@@ -82,7 +82,7 @@ function render(): void {
     app.innerHTML = lost + screens.game(view, local);
     app.classList.toggle('is-offline', linkState === 'lost');
   }
-  world?.sync(waiting || linkState === 'replaced' ? null : view, local.pin, app);
+  world?.sync(waiting || linkState === 'replaced' ? null : view, local, app);
   tick();
 }
 
@@ -112,6 +112,8 @@ function onView(from: Desk, next: GameView): void {
   if (from !== desk) return;
   const before = view;
   const moved = !before || before.round !== next.round || before.phase !== next.phase || before.section !== next.section;
+  // 방을 옮기면 가까이 보던 것을 멈춘다.
+  if (moved || (next.role === 'mover' && before.gap !== next.gap)) local.close = false;
   if (moved) {
     local.pin = null;
     local.hand = 'hour';
@@ -194,6 +196,7 @@ function swap(role: string): void {
   if (!other || other === desk) return;
   desk = other;
   view = other.view;
+  local.close = false;
   deadline = other.deadline;
   setMusic();
   render();
@@ -240,12 +243,19 @@ function move(dir: Dir): void {
   desk?.link?.send({ t: 'move', dir });
 }
 
+function inspect(): void {
+  local.close = !local.close;
+  render();
+}
+
 function pin(cell: number): void {
+  local.close = false;
   local.pin = local.pin === cell ? null : cell;
   render();
 }
 if (world) {
   world.onMove = move;
+  world.onInspect = inspect;
   world.onCell = (cell) => {
     if (view?.map?.marker === null) pin(cell);
   };
@@ -271,6 +281,8 @@ function perform(el: HTMLElement): void {
       sound.toggleMute();
       local.muted = sound.isMuted();
       return render();
+    case 'inspect':
+      return inspect();
     case 'pin':
       return pin(Number(el.dataset.cell));
     case 'pick':

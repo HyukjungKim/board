@@ -1,7 +1,7 @@
 import { DurableObject } from 'cloudflare:workers';
 import { act, createGame, expire, setPaused, type GameState } from '../game/engine';
 import { toMansionDir, viewFor } from '../game/view';
-import { NETWORK, type Difficulty } from '../shared/config';
+import { NETWORK, RULES_VERSION, type Difficulty } from '../shared/config';
 import {
   CLOSE_REFUSED,
   CLOSE_REPLACED,
@@ -38,7 +38,7 @@ export class Room extends DurableObject<Env> {
     ctx.blockConcurrencyWhile(async () => {
       this.saved = (await ctx.storage.get<Saved>('room')) ?? null;
       // 예전 규칙으로 만든 방은 새 규칙의 지도로 다시 시작한다.
-      if (this.saved && !this.saved.game.map.detours) this.saved.game = createGame(this.saved.game.difficulty, newSeed());
+      if (this.saved && this.saved.game.rules !== RULES_VERSION) this.saved.game = createGame(this.saved.game.difficulty, newSeed());
     });
   }
 

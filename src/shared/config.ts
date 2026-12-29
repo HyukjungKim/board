@@ -18,8 +18,8 @@ export interface DifficultyConfig {
   guideSeesPosition: boolean;
   /** 두 사람의 지도를 180도 뒤집을지 */
   flippedView: boolean;
-  /** 구역마다 넣는 닮은 가구 쌍의 수. 1 이상이면 가구 이름도 알려 주지 않는다. */
-  twinPairs: number;
+  /** 구역마다 섞는 닮은 가구 무리의 크기. [3, 2]면 닮은 것 셋과 닮은 것 둘. 비어 있으면 가구 이름을 알려 준다. */
+  lookalikes: number[];
   /** 구역마다 무너져 있는 통로 수. 지도에는 없고, 바로 앞에 선 이동 담당에게만 보인다. */
   rubblePerSection: number;
   /** 미로에 추가로 뚫는 통로 수 (갈림길이 늘어난다) */
@@ -40,7 +40,7 @@ export const DIFFICULTIES: Record<Difficulty, DifficultyConfig> = {
     landmarksPerSection: 5,
     secondsPerSavedTurn: 3,
     guideSeesPosition: true,
-    twinPairs: 0,
+    lookalikes: [],
     rubblePerSection: 0,
     extraPassages: 4,
     smudges: 0,
@@ -52,10 +52,10 @@ export const DIFFICULTIES: Record<Difficulty, DifficultyConfig> = {
     hearts: 3,
     slackTurns: 8,
     trapsPerSection: 3,
-    landmarksPerSection: 5,
+    landmarksPerSection: 7,
     secondsPerSavedTurn: 2,
     guideSeesPosition: false,
-    twinPairs: 2,
+    lookalikes: [3, 2],
     rubblePerSection: 1,
     extraPassages: 7,
     smudges: 0,
@@ -67,10 +67,10 @@ export const DIFFICULTIES: Record<Difficulty, DifficultyConfig> = {
     hearts: 2,
     slackTurns: 5,
     trapsPerSection: 4,
-    landmarksPerSection: 5,
+    landmarksPerSection: 9,
     secondsPerSavedTurn: 2,
     guideSeesPosition: false,
-    twinPairs: 2,
+    lookalikes: [4, 3],
     rubblePerSection: 2,
     extraPassages: 8,
     smudges: 2,
@@ -79,6 +79,9 @@ export const DIFFICULTIES: Record<Difficulty, DifficultyConfig> = {
     bellRounds: 3,
   },
 };
+
+/** 저장된 방과 맞지 않게 규칙이 바뀌면 올린다. 예전 방은 새 지도로 다시 시작한다. */
+export const RULES_VERSION = 2;
 
 export const DEFAULT_DIFFICULTY: Difficulty = 'Normal';
 

@@ -1,0 +1,95 @@
+<!doctype html><meta charset="utf-8"><script type="module">
+// 가구 그림을 찍는 작업실. tools/portraits.mjs가 이 페이지를 연다.
+import * as THREE from 'three';
+import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
+import { Kit } from '../src/client/three/kit';
+import { addProp } from '../src/client/three/props';
+
+const SIZE = 768;
+const OUT = 384;
+const renderer = new THREE.WebGLRenderer({ alpha: true, antialias: true, preserveDrawingBuffer: true });
+renderer.setSize(SIZE, SIZE, false);
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.08;
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFShadowMap;
+const scene = new THREE.Scene();
+const pmrem = new THREE.PMREMGenerator(renderer);
+scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+scene.environmentIntensity = 0.42;
+const shadowy = (color, power) => {
+  const light = new THREE.DirectionalLight(color, power);
+  light.castShadow = true;
+  light.shadow.mapSize.set(1024, 1024);
+  light.shadow.bias = -0.0008;
+  light.shadow.normalBias = 0.012;
+  Object.assign(light.shadow.camera, { left: -1.1, right: 1.1, top: 1.1, bottom: -1.1, near: 0.1, far: 12 });
+  light.target.position.set(0, 0.55, 0);
+  scene.add(light, light.target);
+  return light;
+};
+const key = shadowy('#ffe2b4', 2.5);
+const dome = shadowy('#c3ccff', 1.5);
+const rim = new THREE.DirectionalLight('#ff9d6a', 0.9);
+rim.position.set(3, 2, -3);
+scene.add(rim);
+const ground = new THREE.Mesh(new THREE.PlaneGeometry(6, 6), new THREE.ShadowMaterial({ opacity: 0.34, color: '#1a0d18' }));
+ground.rotation.x = -Math.PI / 2;
+ground.receiveShadow = true;
+scene.add(ground);
+
+/** 빛의 자리와 화소를 조금씩 바꿔 여러 장 찍고 평균을 낸다. 부드러운 그림자와 구석의 그늘이 여기서 나온다. */
+window.portrait = (id, frames) => {
+  const kit = new Kit();
+  addProp(kit, id);
+  const model = kit.build();
+  model.rotation.y = -0.16;
+  scene.add(model);
+  const box = new THREE.Box3().setFromObject(model);
+  const camera = new THREE.PerspectiveCamera(24, 1, 0.1, 50);
+  const center = box.getCenter(new THREE.Vector3());
+  const dir = new THREE.Vector3(0, Math.sin(0.34), Math.cos(0.34));
+  const corners = [0, 1, 2, 3, 4, 5, 6, 7].map((i) => new THREE.Vector3(i & 1 ? box.max.x : box.min.x, i & 2 ? box.max.y : box.min.y, i & 4 ? box.max.z : box.min.z));
+  let distance = 2;
+  for (; distance < 12; distance += 0.05) {
+    camera.position.copy(center).addScaledVector(dir, distance);
+    camera.lookAt(center);
+    camera.updateMatrixWorld();
+    if (corners.every((p) => { const q = p.clone().project(camera); return Math.abs(q.x) < 0.93 && Math.abs(q.y) < 0.93; })) break;
+  }
+  const gl = renderer.getContext();
+  const sum = new Float32Array(SIZE * SIZE * 4);
+  const shot = new Uint8Array(sum.length);
+  const halton = (i, b) => { let [f, r] = [1, 0]; for (; i > 0; i = Math.floor(i / b)) { f /= b; r += f * (i % b); } return r; };
+  for (let n = 1; n <= frames; n++) {
+    const [u, v] = [halton(n, 2), halton(n, 3)];
+    key.position.set(-2.4 + u * 1.1, 3.6 + v * 0.9, 3 + halton(n, 5) * 1.1);
+    const up = 0.12 + 0.88 * Math.sqrt(v);
+    dome.position.set(Math.cos(u * 6.283) * Math.sqrt(1 - up * up) * 5, 0.55 + up * 5, Math.sin(u * 6.283) * Math.sqrt(1 - up * up) * 5);
+    camera.setViewOffset(SIZE, SIZE, u - 0.5, v - 0.5, SIZE, SIZE);
+    renderer.render(scene, camera);
+    gl.readPixels(0, 0, SIZE, SIZE, gl.RGBA, gl.UNSIGNED_BYTE, shot);
+    for (let i = 0; i < sum.length; i++) sum[i] += shot[i];
+  }
+  const big = new OffscreenCanvas(SIZE, SIZE);
+  const image = new ImageData(SIZE, SIZE);
+  for (let y = 0; y < SIZE; y++)
+    for (let x = 0; x < SIZE; x++) {
+      const [from, to] = [((SIZE - 1 - y) * SIZE + x) * 4, (y * SIZE + x) * 4];
+      const alpha = sum[from + 3] / frames;
+      for (let c = 0; c < 3; c++) image.data[to + c] = alpha ? (sum[from + c] / frames / alpha) * 255 : 0;
+      image.data[to + 3] = alpha;
+    }
+  big.getContext('2d').putImageData(image, 0, 0);
+  const out = document.createElement('canvas');
+  out.width = out.height = OUT;
+  const c = out.getContext('2d');
+  c.imageSmoothingQuality = 'high';
+  c.drawImage(big, 0, 0, OUT, OUT);
+  scene.remove(model);
+  let triangles = 0;
+  model.traverse((o) => { if (o.geometry) triangles += o.geometry.attributes.position.count / 3; });
+  return { url: out.toDataURL('image/webp', 0.86), triangles, size: box.getSize(new THREE.Vector3()).toArray().map((v) => +v.toFixed(2)) };
+};
+window.ready = true;
+</script>

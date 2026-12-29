@@ -1,8 +1,10 @@
-import { TorusGeometry as Torus, type BufferGeometry } from 'three';
-import { Kit } from './kit';
+import { Box3, TorusGeometry as Torus, type BufferAttribute, type BufferGeometry, type ColorRepresentation } from 'three';
+import { Kit, type Baked, type Finish } from './kit';
+import { FAMILIES } from './props-families';
+import { SINGLES } from './props-singles';
 
 /**
- * 가구 모형 16개. 순서는 art.ts의 LANDMARKS와 같다.
+ * 처음부터 있던 가구 16종. 순서는 shared/furniture.ts의 KINDS와 같다.
  * 바닥 중심이 원점이고, 키는 약 1, 앞면은 +z(보는 사람 쪽)를 향한다.
  */
 const WOOD = '#7a4a2c';
@@ -10,8 +12,8 @@ const DARK = '#4b2b20';
 const BRASS = '#d9a441';
 const CREAM = '#f0e2c0';
 
-/** twin이면 한 군데만 다르게 만든다. 어디가 다른지는 art.ts의 TWINS와 같다. */
-const PROPS: ((k: Kit, twin: boolean) => void)[] = [
+/** twin이면 한 군데만 다르게 만든다. 어디가 다른지는 KINDS의 looks에 적혀 있다. */
+const CLASSICS: ((k: Kit, twin: boolean) => void)[] = [
   // 괘종시계
   (k, twin) =>
     k
@@ -215,8 +217,38 @@ function ringShape(): BufferGeometry {
 }
 
 
-export const PROP_COUNT = PROPS.length;
+/** 나무 색이면 나뭇결이 있는 재질로 만든다. */
+class PropKit extends Kit {
+  protected finishOf(color: ColorRepresentation): Finish {
+    return color === WOOD || color === DARK ? 'wood' : 'matte';
+  }
+}
+
+const baked = new Map<string, Baked>();
+/** 가구 하나를 만들어 굳힌다. 한 번 만든 것은 다시 쓴다. */
+function bake(id: number, detail: 'high' | 'low'): Baked {
+  const key = `${id}:${detail}`;
+  let model = baked.get(key);
+  if (!model) {
+    const k = new PropKit(detail);
+    const [kind, look] = [id >> 2, id & 3];
+    if (kind < CLASSICS.length) CLASSICS[kind](k, look === 1);
+    else if (kind < CLASSICS.length + FAMILIES.length) FAMILIES[kind - CLASSICS.length](k, (look & 1) === 1, look > 1);
+    else SINGLES[kind - CLASSICS.length - FAMILIES.length](k);
+    model = k.bake(detail === 'high');
+    baked.set(key, model);
+  }
+  return model;
+}
+
+/** 가구를 방 크기에 맞출 때 쓰는 원래 크기 */
+export function propBox(id: number): Box3 {
+  const box = new Box3();
+  for (const g of bake(id, 'high').parts.values()) box.union(new Box3().setFromBufferAttribute(g.attributes.position as BufferAttribute));
+  return box;
+}
+
 /** 여러 가구를 한 묶음에 넣을 수 있도록 모형을 kit에 더하기만 한다. */
-export function addProp(k: Kit, id: number, at: [number, number, number] = [0, 0, 0], scale = 1, turn = 0): void {
-  k.group({ at, scale, turn: [0, turn, 0] }, () => PROPS[id % PROPS.length](k, id >= PROPS.length));
+export function addProp(k: Kit, id: number, at: [number, number, number] = [0, 0, 0], scale = 1, turn = 0, detail: 'high' | 'low' = 'high'): void {
+  k.absorb(bake(id, detail), { at, scale, turn: [0, turn, 0] });
 }

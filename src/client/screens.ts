@@ -1,4 +1,5 @@
 import { DEFAULT_DIFFICULTY, DIFFICULTIES, FINAL_DOOR, type Difficulty } from '../shared/config';
+import { furnitureName } from '../shared/furniture';
 import type { Dir, FullMap, GameResult, GameView, GearDecoder, GearDevice, LampDecoder, LampDevice } from '../shared/protocol';
 import * as art from './art';
 
@@ -12,6 +13,8 @@ const ROLE_NAMES = { mover: '이동 담당', guide: '안내 담당' };
 
 /** 서버에 없는, 이 화면만의 상태 */
 export interface LocalState {
+  /** 가구를 가까이 보고 있는지 */
+  close: boolean;
   difficulty: Difficulty;
   pin: number | null;
   hand: 'hour' | 'minute';
@@ -136,7 +139,7 @@ function header(view: GameView, local: LocalState): string {
 }
 
 const iconAt = (id: number, x: number, y: number, size: number) =>
-  `<svg x="${x}" y="${y}" width="${size}" height="${size}" viewBox="0 0 48 48" class="art landmark">${art.furniture(id).body}</svg>`;
+  `<image href="${art.portrait(id)}" x="${x}" y="${y}" width="${size}" height="${size}"/>`;
 
 function explore(view: GameView, local: LocalState): string {
   const S = 60;
@@ -160,18 +163,20 @@ function explore(view: GameView, local: LocalState): string {
         })
         .join('');
       return `<g class="room ${current ? 'here' : ''}"><rect class="floor" x="${x + 4}" y="${y + 4}" width="52" height="52" rx="3"/>${passages}${
-        r.landmark === null ? '' : iconAt(r.landmark, x + (current ? 7 : 11), y + (current ? 7 : 11), current ? 36 : 38)
+        r.landmark === null ? '' : iconAt(r.landmark, x + 6, y + 6, 48)
       }${r.sprung ? `<svg x="${x + 6}" y="${y + 34}" width="20" height="20" viewBox="0 0 48 48">${art.trap}</svg>` : ''}</g>`;
     })
     .join('');
-  const name = here.landmark === null ? null : art.furniture(here.landmark).name;
+  const { landmark } = here;
   const furnitureLine =
-    name === null ? '<span>이 방에는 아무것도 없다' : DIFFICULTIES[view.difficulty].twinPairs ? `${art.furnitureArt(here.landmark!)}<span>생김새를 <b>자세히</b> 말해 주자` : `<span>이 방에는 <b>${name}</b>`;
+    landmark === null
+      ? '<span>이 방에는 아무것도 없다'
+      : `<span>${DIFFICULTIES[view.difficulty].lookalikes.length ? '생김새를 <b>자세히</b> 말해 주자' : `이 방에는 <b>${furnitureName(landmark)}</b>`}<small>${local.close ? '누르면 돌아간다' : '누르면 크게 보인다'}</small>`;
   const fallen = here.blocked.length ? `<br><strong>${here.blocked.map((d) => art.DIR_NAMES[d]).join(', ')} 통로가 무너졌다</strong>` : '';
   const flatView = () => `<svg class="dark" viewBox="0 0 300 300" role="img" aria-label="지나온 방"><defs><radialGradient id="glow"><stop offset="0" stop-color="#ffd98a" stop-opacity=".5"/><stop offset="1" stop-color="#ffd98a" stop-opacity="0"/></radialGradient></defs>${cells}<circle cx="150" cy="150" r="95" fill="url(#glow)" pointer-events="none"/><svg x="152" y="146" width="28" height="28" viewBox="0 0 48 48">${art.pawn}</svg></svg>`;
   return `<main class="walk">
-    ${local.flat ? flatView() : '<div class="viewport"></div>'}
-    <p class="here-name" data-landmark="${here.landmark ?? ''}">${furnitureLine}${fallen}</span></p>
+    ${!local.flat ? '<div class="viewport"></div>' : local.close && landmark !== null ? `<img class="dark" data-act="inspect" src="${art.portrait(landmark)}" alt="방에 있는 가구">` : flatView()}
+    <p class="here-name" data-landmark="${landmark ?? ''}" ${landmark === null ? '' : 'data-act="inspect" role="button" tabindex="0"'}>${furnitureLine}${fallen}</span></p>
     <div class="dpad">${DIRS.map((d) => `<button data-act="move" data-dir="${d}" data-blocked="${here.blocked.includes(d)}" ${here.exits.includes(d) ? '' : 'disabled'}>${art.arrow(d)}</button>`).join('')}</div>
   </main>`;
 }
@@ -189,7 +194,7 @@ function board(map: FullMap, opts: { marker?: number | null; pin?: number | null
       const sprung = map.sprung.includes(cell);
       const mark = map.landmarks[cell];
       return `<g data-cell="${cell}" data-exits="${exits}" data-trap="${trap && !sprung}" data-landmark="${mark ?? ''}" ${opts.trail ? '' : 'data-act="pin"'}><rect class="tile ${trap ? (sprung ? 'sprung' : 'danger') : ''}" x="${x}" y="${y}" width="${S}" height="${S}"/>${
-        mark === null ? '' : iconAt(mark, x + 6, y + 5, 29)
+        mark === null ? '' : iconAt(mark, x + 3, y + 2, 35)
       }${trap ? `<svg x="${x + 6}" y="${y + 5}" width="28" height="28" viewBox="0 0 48 48">${art.trap}</svg>` : ''}</g>`;
     })
     .join('');
@@ -229,8 +234,10 @@ function guide(view: GameView, local: LocalState): string {
     ? '말이 있는 곳이 실시간으로 보인다.'
     : local.pin === null
       ? '말이 어느 방에 있는지 모른다. 방을 누르면 가구를 크게 볼 수 있다.'
-      : `핀을 꽂은 방 ${picked === null ? '<b>가구 없음</b>' : art.furnitureArt(picked)}`;
-  return `<main class="chart ${live ? '' : 'lost'}">${mapView(local, board(map, { marker: map.marker, pin: live ? null : local.pin }))}<p class="caption">${caption}</p></main>`;
+      : picked === null
+        ? '핀을 꽂은 방 <b>가구 없음</b>'
+        : `<span>핀을 꽂은 방<small>그림을 누르면 크게 보인다</small></span><img data-act="inspect" role="button" tabindex="0" src="${art.portrait(picked)}" alt="핀을 꽂은 방의 가구">`;
+  return `<main class="chart ${live ? '' : 'lost'}">${mapView(local, board(map, { marker: map.marker, pin: live ? null : local.pin }))}<p class="caption">${caption}</p>${local.close && picked !== null ? `<div class="closeup" data-act="inspect"><img src="${art.portrait(picked)}" alt="핀을 꽂은 방의 가구"><small>누르면 닫힌다</small></div>` : ''}</main>`;
 }
 
 const TURNS = { 1: '시계 방향으로 한 칸', 2: '정반대', 3: '시계 반대 방향으로 한 칸' };

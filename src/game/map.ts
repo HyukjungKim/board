@@ -1,10 +1,8 @@
 import { MAP, type DifficultyConfig } from '../shared/config';
+import { KINDS } from '../shared/furniture';
 import type { Dir } from '../shared/protocol';
 import { int, range, shuffle, type Rng } from './rng';
 
-/** 가구 16가지 가운데 이것들은 한 군데만 다른 쌍둥이가 있다. 쌍둥이의 번호는 16을 더한 값이다. */
-export const FURNITURE = 16;
-export const TWIN_KINDS = [0, 3, 4, 7, 10, 11, 12, 14];
 export const DIRS: Dir[] = [0, 1, 2, 3];
 
 export interface Mansion {
@@ -109,7 +107,6 @@ function guidedRun(
 ): { steps: number; rubble: Map<number, number> } | null {
   const alike = (a: number, b: number) => a === b || (exits[a] === exits[b] && !furniture.has(a) && !furniture.has(b));
   const starts = cells.filter((c) => c !== door);
-  if (starts.filter((c) => alike(c, entry)).length < MAP.minLookalikeRooms) return null;
 
   const rubble = new Map<number, number>();
   const known = (cell: number) => exits[cell] & ~(rubble.get(cell) ?? 0);
@@ -172,10 +169,15 @@ function trySection(rng: Rng, map: Draft, section: number, gate: number, config:
   const cells = range(cols * rowsPerSection).map((i) => first + i);
 
   const door = first + (rowsPerSection - 1) * cols + int(rng, cols);
-  // 위치를 숨기는 난이도에서는 문이 엉뚱한 방으로 이어진다.
-  const entry = config.guideSeesPosition ? gate : shuffle(rng, cells.filter((c) => c !== door))[0];
-  const free = shuffle(rng, cells.filter((c) => c !== entry && c !== door));
+  const free = shuffle(rng, cells.filter((c) => c !== door && !(config.guideSeesPosition && c === gate)));
   const traps = new Set(free.slice(0, config.trapsPerSection));
+  const spots = free.slice(config.trapsPerSection, config.trapsPerSection + config.landmarksPerSection);
+  // 위치를 숨기는 난이도에서는 문이 엉뚱한 방으로 이어진다. 가구가 없고, 똑같이 생긴 방이 여럿인 곳을 고른다.
+  const bare = cells.filter((c) => c !== door && !spots.includes(c));
+  const entry = config.guideSeesPosition
+    ? gate
+    : free.find((c) => !traps.has(c) && !spots.includes(c) && bare.filter((b) => map.exits[b] === map.exits[c]).length >= MAP.minLookalikeRooms);
+  if (entry === undefined) return false;
 
   const fromEntry = distances(map.exits, entry, traps);
   const length = fromEntry.get(door);
@@ -192,7 +194,6 @@ function trySection(rng: Rng, map: Draft, section: number, gate: number, config:
   }
   if (beside.size < MAP.minTrapsBesidePath) return false;
 
-  const spots = free.slice(config.trapsPerSection, config.trapsPerSection + config.landmarksPerSection);
   const covered = new Set<number>();
   for (const spot of spots) {
     for (const [cell, steps] of distances(map.exits, spot)) if (steps <= MAP.maxStepsToLandmark) covered.add(cell);
@@ -242,13 +243,18 @@ export function generateMansion(rng: Rng, config: DifficultyConfig): Mansion {
     }
     entry = map.doors[section] + MAP.cols;
   }
-  const twins = shuffle(rng, TWIN_KINDS).slice(0, config.twinPairs * MAP.sections);
-  const singles = shuffle(rng, range(FURNITURE).filter((kind) => !twins.includes(kind)));
   const { spots, ...mansion } = map;
-  for (const section of spots) {
-    const kinds = twins.splice(0, config.twinPairs).flatMap((kind) => [kind, kind + FURNITURE]);
-    section.forEach((cell, i) => (mansion.landmarks[cell] = kinds[i] ?? singles.pop()!));
-  }
+  // 같은 종류는 저택 전체에서 한 구역에만 나온다. 닮은 것끼리는 그 구역 안에서 헷갈린다.
+  const kinds = shuffle(rng, range(KINDS.length));
+  const take = (looks: number) => {
+    const [kind] = kinds.splice(kinds.findIndex((k) => KINDS[k].looks.length >= looks), 1);
+    return shuffle(rng, range(KINDS[kind].looks.length)).slice(0, looks).map((look) => kind * 4 + look);
+  };
+  const groups = spots.map(() => config.lookalikes.map(take));
+  spots.forEach((section, s) => {
+    const ids = groups[s].flat();
+    section.forEach((cell, i) => (mansion.landmarks[cell] = ids[i] ?? take(1)[0]));
+  });
   return mansion;
 }
 

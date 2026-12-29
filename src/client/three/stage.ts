@@ -38,6 +38,7 @@ export class Stage {
   private ratio = Math.min(devicePixelRatio || 1, 2);
   private slow = 0;
   private distance = 0;
+  private angle = { pitch: 0, yaw: 0, fov: 30 };
   private shake = 0;
   private center = new THREE.Vector3();
   private snap = true;
@@ -130,7 +131,10 @@ export class Stage {
   }
 
   private aim(dt: number): void {
-    const { points, target, pitch, yaw, fov } = this.play!.framing();
+    const { points, target, ...goal } = this.play!.framing();
+    // 가까이 들여다볼 때 각도도 부드럽게 바뀐다.
+    for (const k of ['pitch', 'yaw', 'fov'] as const) this.angle[k] = this.snap ? goal[k] : damp(this.angle[k], goal[k], 5, dt);
+    const { pitch, yaw, fov } = this.angle;
     const box = this.frame.isConnected ? this.frame.getBoundingClientRect() : document.documentElement.getBoundingClientRect();
     const w = Math.max(40, box.width);
     const h = Math.max(40, box.height);

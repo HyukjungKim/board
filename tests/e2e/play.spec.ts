@@ -58,6 +58,47 @@ test('3D 화면에서 옆방을 누르면 걸어가고, 지도를 누르면 핀�
   await expect(friend.getByText('핀을 꽂은 방')).toBeVisible();
 });
 
+for (const flat of [true, false]) {
+  test(`가구를 가까이 볼 수 있고, 옮겨 가면 돌아온다${flat ? ' (평면 화면)' : ''}`, async ({ browser }) => {
+    const { host, friend } = await sitDown(browser, 'Normal', flat);
+    await bothPress(host, friend, '준비됐어요');
+    const line = host.locator('.here-name');
+    await line.waitFor();
+    // 가구가 있는 방이 나올 때까지 돌아다닌다.
+    for (let i = 0; !(await line.getAttribute('data-landmark')); i++) {
+      const gap = await host.locator('[data-gap]').getAttribute('data-gap');
+      const ways = host.locator('.dpad button:enabled');
+      await ways.nth(i % (await ways.count())).click();
+      await expect(host.locator('[data-gap]')).not.toHaveAttribute('data-gap', gap!);
+    }
+    await expect(line).toContainText('생김새를 자세히 말해 주자');
+    await expect(line.locator('img, svg')).toHaveCount(0);
+    await line.click();
+    await expect(line).toContainText('누르면 돌아간다');
+    if (flat) await expect(host.getByAltText('방에 있는 가구')).toBeVisible();
+    await host.waitForTimeout(1500);
+    if (process.env.SHOTS) await host.screenshot({ path: `${process.env.SHOTS}/zoom-${flat}.png` });
+    await line.click();
+    await expect(line).toContainText('누르면 크게 보인다');
+    if (!flat) {
+      await host.waitForTimeout(2500);
+      const box = (await host.locator('.viewport').boundingBox())!;
+      await host.mouse.click(box.x + box.width / 2 - 50, box.y + box.height / 2 - 65);
+    } else await line.click();
+    await expect(line).toContainText('누르면 돌아간다');
+    await host.locator('.dpad button:enabled').first().click();
+    await expect(host.getByText('누르면 돌아간다')).toHaveCount(0);
+
+    const cell = friend.locator('.plan [data-cell]:not([data-landmark=""])').first();
+    if (!flat) return;
+    await cell.click();
+    await friend.locator('.caption img').click();
+    await expect(friend.locator('.closeup img')).toBeVisible();
+    await friend.locator('.closeup').click();
+    await expect(friend.locator('.closeup')).toHaveCount(0);
+  });
+}
+
 test('새로고침하면 같은 자리로 돌아오고, 세 번째 사람은 들어오지 못한다', async ({ browser }) => {
   const { host, friend, code } = await sitDown(browser, 'Normal', true);
   await bothPress(host, friend, '준비됐어요');

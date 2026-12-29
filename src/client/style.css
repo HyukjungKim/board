@@ -132,9 +132,9 @@ header { position: sticky; top: 0; z-index: 2; background: linear-gradient(rgb(1
 .walk { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: space-evenly; gap: 8px; }
 .dark { width: min(100%, 44dvh); aspect-ratio: 1; background: #0e0d1b; border-radius: 12px; }
 .room .floor { fill: #29264a; } .room .passage { fill: #29264a; }
-.room { color: #8e88b8; }
 .room.here .floor, .room.here .passage { fill: #57486a; }
-.room.here { color: #fff0cf; }
+.room:not(.here) image { opacity: .45; }
+img.dark { background: radial-gradient(#8f86ae, #3a3358); }
 .trap { fill: none; stroke: var(--blood); stroke-width: 3.4; stroke-linejoin: round; stroke-linecap: round; }
 .here-name { font-size: 17px; text-align: center; } .here-name b { color: var(--brass); font-size: 20px; }
 .dpad { display: grid; grid-template-columns: repeat(3, 66px); grid-template-rows: repeat(2, 62px); gap: 6px; }
@@ -345,8 +345,11 @@ header.solo ~ .timer { top: calc(98px + env(safe-area-inset-top)); }
 .cast .job { margin-top: 12px; }
 
 /* 위치 찾기, 무너진 통로, 얼룩진 해독서 */
-.chart.lost .caption, html:not(.flat) .chart.lost .caption { min-height: 76px; display: flex; align-items: center; justify-content: center; gap: 14px; }
-.chart.lost .landmark { width: 74px; height: 74px; padding: 5px; background: var(--paper); color: var(--ink); border-radius: 10px; }
+.chart.lost .caption, html:not(.flat) .chart.lost .caption { min-height: 122px; display: flex; align-items: center; justify-content: center; gap: 14px; }
+.chart.lost .caption img { width: 116px; height: 116px; flex: none; background: radial-gradient(#8f86ae, #4a4168); border: 2px solid var(--brass); border-radius: 14px; }
+.caption small, .here-name small { display: block; font-size: 13px; color: var(--haze); }
+.closeup { position: fixed; inset: 0; z-index: 5; display: grid; place-content: center; justify-items: center; gap: 12px; background: #0d0920d9; }
+.closeup img { width: min(92vw, 60dvh); background: radial-gradient(#9a91b8, #4a4168); border: 3px solid var(--brass); border-radius: 22px; }
 .here-name { line-height: 1.35; }
 .here-name strong { color: #ff9b7d; font-size: 16px; }
 .dpad button[data-blocked="true"] { opacity: 1; background: repeating-linear-gradient(45deg, #6b3a34 0 8px, #43232a 8px 16px); } .dpad button[data-blocked="true"] .art { opacity: .35; }
@@ -358,6 +361,4 @@ header.solo ~ .timer { top: calc(98px + env(safe-area-inset-top)); }
 .notes div { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 4px 8px; padding: 5px 0; font-size: 15px; } .notes div + div { border-top: 1px solid var(--paper-2); }
 .notes .glyph { width: 42px; height: 42px; flex: none; }
 .notes div { flex-wrap: nowrap; }
-.here-name { display: flex; align-items: center; justify-content: center; gap: 12px; }
-.here-name .landmark { width: 62px; height: 62px; flex: none; padding: 4px; background: var(--paper); color: var(--ink); border-radius: 10px; }
-html:not(.flat) .here-name:has(.landmark, strong) { padding: 6px 18px 6px 8px; border-radius: 16px; } html:not(.flat) .here-name:has(strong):not(:has(.landmark)) { padding-left: 18px; }
+html:not(.flat) .here-name:has(small, strong) { padding: 6px 22px; border-radius: 18px; }

@@ -1,4 +1,4 @@
-import { DIFFICULTIES, FINAL_DOOR, MAP, type Difficulty } from '../shared/config';
+import { DIFFICULTIES, FINAL_DOOR, MAP, RULES_VERSION, type Difficulty } from '../shared/config';
 import type { Action, Dir, EventKind, Phase, Role, Seat } from '../shared/protocol';
 import { generateMansion, neighbor, openExits, safeSteps, type Mansion } from './map';
 import {
@@ -27,6 +27,8 @@ export interface Stats {
 }
 
 export interface GameState {
+  /** 이 판을 만든 규칙의 번호 */
+  rules: number;
   difficulty: Difficulty;
   round: number;
   seed: number;
@@ -70,6 +72,7 @@ function buildRound(difficulty: Difficulty, seed: number, round: number, moverSe
   const settings = DIFFICULTIES[difficulty];
   const map = generateMansion(rng, settings);
   const state: GameState = {
+    rules: RULES_VERSION,
     difficulty,
     round,
     seed,

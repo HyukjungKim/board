@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { DIFFICULTIES, FINAL_DOOR } from '../../src/shared/config';
+import { DIFFICULTIES, FINAL_DOOR, type Difficulty } from '../../src/shared/config';
+import { ALL_FURNITURE, kindOf } from '../../src/shared/furniture';
 import type { Dir } from '../../src/shared/protocol';
 import { act, createGame, expire, setPaused, type GameState } from '../../src/game/engine';
 import { DIRS, neighbor, openExits } from '../../src/game/map';
@@ -64,12 +65,24 @@ describe('위치 찾기와 무너진 통로', () => {
     expect(here.exits).not.toContain(dir);
     expect(see(g, 1).map!.exits[g.pos] & (1 << dir)).toBeTruthy();
   });
-  it('구역마다 닮은 가구가 두 쌍 있다', () => {
-    const { map } = started('Normal', 5);
-    for (let s = 0; s < 3; s++) {
-      const ids = map.landmarks.slice(s * 18, s * 18 + 18).filter((l) => l !== null);
-      expect(ids.filter((id) => ids.includes(id + 16)).length).toBe(2);
+  it('난이도마다 가구 수가 다르고, 닮은 가구가 무리 지어 섞인다', () => {
+    const groups = (level: Difficulty, seed: number) =>
+      [0, 1, 2].map((s) => {
+        const sizes = new Map<number, number>();
+        for (const id of started(level, seed).map.landmarks.slice(s * 18, s * 18 + 18)) if (id !== null) sizes.set(kindOf(id), (sizes.get(kindOf(id)) ?? 0) + 1);
+        return [...sizes.values()].sort((a, b) => b - a);
+      });
+    for (let seed = 0; seed < 40; seed++) {
+      for (const g of groups('Easy', seed)) expect(g).toEqual([1, 1, 1, 1, 1]);
+      for (const g of groups('Normal', seed)) expect(g).toEqual([3, 2, 1, 1]);
+      for (const g of groups('Hard', seed)) expect(g).toEqual([4, 3, 1, 1]);
     }
+  });
+  it('모든 가구가 지도에 나오고, 저마다 그림이 있다', () => {
+    const seen = new Set(Array.from({ length: 120 }, (_, seed) => started('Hard', seed).map.landmarks).flat().filter((id) => id !== null));
+    expect([...seen].sort((a, b) => a - b)).toEqual(ALL_FURNITURE);
+    const pictures = Object.keys(import.meta.glob('../../src/client/furniture/*.webp')).map((path) => Number(path.match(/(\d+)\.webp$/)![1]));
+    expect(pictures.sort((a, b) => a - b)).toEqual(ALL_FURNITURE);
   });
   it('Easy에서는 문 바로 너머에서 시작하고 위치가 보인다', () => {
     const g = openDoor(walk(started('Easy', 5)));

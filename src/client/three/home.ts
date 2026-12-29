@@ -120,7 +120,7 @@ export class HomeScene implements Play {
     const k = new Kit();
     addRoom(k, THEMES[0], [0, 0, 0], { exits: 10, heights: [0.14, 0.14, 0.12, 0.14], seed: 2, decorate: false });
     addProp(k, 0, [-0.66, 0, -0.55], 0.62, 0.3);
-    addProp(k, 9, [0.66, 0, -0.55], 0.6, -0.3);
+    addProp(k, 36, [0.66, 0, -0.55], 0.6, -0.3);
     k.lathe([[0.85, 0], [0.62, -0.35], [0.24, -0.75], [0, -0.9]], '#54405a', [0, -0.27, 0], { sides: 7 });
     this.island.add(k.build());
     const floor = new THREE.Mesh(floorGeometry, floorMaterial(0));

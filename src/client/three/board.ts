@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type { FullMap } from '../../shared/protocol';
-import { furniture as furnitureOf, trailParts } from '../art';
+import { furnitureName } from '../../shared/furniture';
+import { trailParts } from '../art';
 import { hero, landlord, type Figure } from './figures';
 import { damp, dispose, halo, Kit } from './kit';
 import { addDust, addLights, backdrop, label } from './light';
@@ -119,9 +120,9 @@ export class BoardScene implements Play {
       if (fallen & 4) addRubble(k, [p.x, 0, p.z + CELL / 2], false, 1.1);
       const id = map.landmarks[cell];
       if (id === null) continue;
-      addProp(furniture, id, [p.x, 0, p.z - 0.06], 1.02, 0.1);
+      addProp(furniture, id, [p.x, 0, p.z - 0.06], 1.02, 0.1, 'low');
       if (!this.state.named) continue;
-      const sprite = label(furnitureOf(id).name);
+      const sprite = label(furnitureName(id));
       sprite.position.set(p.x, 0.35, p.z + 0.74);
       this.tags.push({ sprite, section });
       this.scene.add(sprite);
