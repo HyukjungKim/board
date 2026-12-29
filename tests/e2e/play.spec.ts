@@ -66,18 +66,14 @@ for (const flat of [true, false]) {
     await bothPress(host, friend, '준비됐어요');
     const room = host.locator('.walk');
     await room.waitFor();
-    // 가구가 있는 방이 나올 때까지 돌아다닌다.
-    for (let i = 0; !(await room.getAttribute('data-landmark')); i++) {
-      const gap = await host.locator('[data-gap]').getAttribute('data-gap');
-      const ways = host.locator('.dpad button:enabled');
-      await ways.nth(i % (await ways.count())).click();
-      await expect(host.locator('[data-gap]')).not.toHaveAttribute('data-gap', gap!);
-    }
+    await walkSection(host, friend, 0, false, undefined, true);
+    await expect(room).not.toHaveAttribute('data-landmark', '');
     // 무엇을 설명해야 하는지 화면이 알려 주지 않는다.
     await expect(host.getByText(/누르면|자세히|이 방에는|가구/)).toHaveCount(0);
     const tapFurniture = async () => {
       if (flat) return host.locator('.room.here').click({ position: { x: 20, y: 20 } });
-      await host.waitForTimeout(2500);
+      // 카메라가 멈출 때까지 기다린다. 그래픽 카드가 없으면 느리다.
+      await host.waitForTimeout(6000);
       const box = (await host.locator('.viewport').boundingBox())!;
       await host.mouse.click(box.x + box.width / 2 - 50, box.y + box.height / 2 - 65);
     };

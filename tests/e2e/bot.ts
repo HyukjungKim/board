@@ -53,7 +53,7 @@ const describeRoom = (mover: Page, flipped: boolean) =>
   }, flipped);
 
 /** 안내 담당이 설명을 듣고 위치를 찾아 길을 불러 주고, 이동 담당이 버튼을 누른다. */
-export async function walkSection(mover: Page, guide: Page, section: number, flipped: boolean, look = both): Promise<void> {
+export async function walkSection(mover: Page, guide: Page, section: number, flipped: boolean, look = both, untilFurniture = false): Promise<void> {
   await look('guide');
   await guide.locator('.plan').waitFor({ state: 'attached' });
   const { marker, cells, doors } = await readMap(guide);
@@ -65,27 +65,30 @@ export async function walkSection(mover: Page, guide: Page, section: number, fli
   let at = 0;
   for (let turn = 0; turn < 40; turn++) {
     seen.set(at, await describeRoom(mover, flipped));
+    if (untilFurniture && seen.get(at)!.landmark) return;
     const starts = marker !== null ? [marker] : [...Array(size).keys()].map((i) => section * size + i);
     const guesses = starts.filter((s) => [...seen].every(([off, r]) => cells[s + off]?.exits === r.shape && cells[s + off].landmark === r.landmark));
     expect(guesses.length).toBeGreaterThan(0);
     const found = guesses.length === 1;
-    const goal = (off: number) => (found ? guesses[0] + off === doors[section] : !seen.has(off));
-    const from = new Map<number, [number, number]>();
-    const queue = [at];
-    let target: number | undefined;
-    for (const off of queue) {
-      if (goal(off)) {
-        target = off;
-        break;
+    const goal = (off: number) => (found && !untilFurniture ? guesses[0] + off === doors[section] : !seen.has(off));
+    let from = new Map<number, [number, number]>();
+    const search = (avoidDoor: boolean): number | undefined => {
+      from = new Map();
+      const queue = [at];
+      for (const off of queue) {
+        if (goal(off)) return off;
+        const open = seen.get(off)?.open ?? cells[guesses[0] + off].exits;
+        step.forEach((delta, dir) => {
+          const next = off + delta;
+          if (!(open & (1 << dir)) || next === at || from.has(next)) return;
+          if (guesses.some((s) => cells[s + next].trap || (avoidDoor && s + next === doors[section]))) return;
+          from.set(next, [off, dir]);
+          queue.push(next);
+        });
       }
-      const open = seen.get(off)?.open ?? cells[guesses[0] + off].exits;
-      step.forEach((delta, dir) => {
-        const next = off + delta;
-        if (!(open & (1 << dir)) || next === at || from.has(next) || guesses.some((s) => cells[s + next].trap)) return;
-        from.set(next, [off, dir]);
-        queue.push(next);
-      });
-    }
+    };
+    // 가구를 찾을 때는 되도록 문이 아닌 방으로 간다.
+    const target = (untilFurniture ? search(true) : undefined) ?? search(false);
     // 어느 후보여도 안전한 길이 늘 있어야 한다.
     expect(target).toBeDefined();
     let [prev, dir] = from.get(target!)!;

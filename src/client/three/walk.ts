@@ -216,7 +216,8 @@ export class WalkScene implements Play {
     const dx = hit.x / CELL - this.at.x;
     const dy = hit.z / CELL - this.at.y;
     const onArrow = this.arrows.some(({ dir }) => Math.hypot(dx - STEP[dir][0] * 0.33, dy - STEP[dir][1] * 0.33) < 0.1);
-    if (!onArrow && this.prop && ray.ray.intersectsBox(this.prop)) {
+    // 조금 빗나가게 눌러도 옆방으로 걸어가지 않도록 넉넉하게 받는다.
+    if (!onArrow && this.prop && ray.ray.intersectsBox(this.prop.clone().expandByScalar(0.14))) {
       this.onInspect();
       return true;
     }
