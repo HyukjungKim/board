@@ -26,7 +26,7 @@ export const LANDMARKS: { name: string; body: string }[] = [
 export const landmark = (id: number) => svg(LANDMARKS[id].body, 'landmark', LANDMARKS[id].name);
 
 /** 일부러 서로 닮게 만든 태엽 문양. 이름은 없다. 말로 설명해야 한다. */
-const GLYPH_BODIES = [
+export const GLYPH_BODIES = [
   '<path d="M33 9a16 16 0 1 0 0 30 19 19 0 0 1 0-30z"/><circle class="f" cx="35" cy="24" r="3.5"/>',
   '<path d="M33 9a16 16 0 1 0 0 30 19 19 0 0 1 0-30z"/><path d="M31 24h11M36.500 18v12"/>',
   '<path d="M24 6v36M24 14 10 6M24 14l14-8M24 27 10 19M24 27l14-8"/><circle class="f" cx="24" cy="40" r="4"/>',
@@ -71,23 +71,22 @@ export const pulses = (pattern: Pulse[]) =>
   `<span class="pulses">${pattern.map((p) => `<i class="${p === 'L' ? 'long' : 'short'}"></i>`).join('')}</span>`;
 
 /** 나방 문양: 날개 점 0~2개, 더듬이 곧음/말림, 몸통 민무늬/줄무늬 */
-export function moth(id: number): string {
+export function mothBody(id: number): string {
   const spots = id % 3;
   const curled = Math.floor(id / 3) % 2 === 1;
   const striped = id >= 6;
   const spot = (x: number) =>
     spots === 0 ? '' : spots === 1 ? `<circle class="f" cx="${x}" cy="21" r="3.200"/>` : `<circle class="f" cx="${x}" cy="18" r="2.600"/><circle class="f" cx="${x + (x < 24 ? 2 : -2)}" cy="31" r="2.600"/>`;
-  return svg(
-    `<path d="M22 17C14 8 3 9 4 17c1 9 9 10 17 9M26 17c8-9 19-8 18 0-1 9-9 10-17 9M21 26c-9 0-12 6-9 11 4 5 9-1 11-8M27 26c9 0 12 6 9 11-4 5-9-1-11-8"/>${spot(13)}${spot(35)}${
+  return `<path d="M22 17C14 8 3 9 4 17c1 9 9 10 17 9M26 17c8-9 19-8 18 0-1 9-9 10-17 9M21 26c-9 0-12 6-9 11 4 5 9-1 11-8M27 26c9 0 12 6 9 11-4 5-9-1-11-8"/>${spot(13)}${spot(35)}${
       curled
         ? '<path d="M23 14c-1-7-9-9-9-5 0 3 4 2 3 0M25 14c1-7 9-9 9-5 0 3-4 2-3 0"/>'
         : '<path d="M23 14 18 3M25 14l5-11"/>'
-    }<ellipse class="body" cx="24" cy="26" rx="3.400" ry="12"/>${striped ? '<path d="M21 21h6M21 26h6M21 31h6"/>' : ''}`,
-    'moth',
-  );
+    }<ellipse class="body f" cx="24" cy="26" rx="3.400" ry="12"/>${striped ? '<path stroke="#f5e6c0" d="M21 21h6M21 26h6M21 31h6"/>' : ''}`;
 }
 
-const PAPER_BODIES = [
+export const moth = (id: number) => svg(mothBody(id), 'moth');
+
+export const PAPER_BODIES = [
   '<path d="M10 0v48M24 0v48M38 0v48"/>',
   '<g class="f"><circle cx="10" cy="10" r="3"/><circle cx="34" cy="10" r="3"/><circle cx="22" cy="24" r="3"/><circle cx="46" cy="24" r="3"/><circle cx="10" cy="38" r="3"/><circle cx="34" cy="38" r="3"/></g>',
   '<path d="M12 2l10 10-10 10L2 12zM36 2l10 10-10 10-10-10zM12 26l10 10-10 10L2 36zM36 26l10 10-10 10-10-10z"/>',
@@ -99,7 +98,7 @@ export const wallpaper = (id: number) =>
   svg(`<rect class="ground" width="48" height="48"/>${PAPER_BODIES[id]}`, 'wallpaper');
 
 export const BELL_NAMES = ['깃털', '열쇠', '별', '물결'];
-const BELL_MARKS = [
+export const BELL_MARKS = [
   '<path d="M17 35c0-10 4-17 14-19 0 10-5 16-13 16M20 32l7-10"/>',
   '<circle cx="24" cy="20" r="4"/><path d="M24 24v11M24 30h4M24 34h4"/>',
   '<path class="f" d="m24 16 2.600 6 6.400.500-5 4.200 1.600 6.300-5.600-3.500-5.600 3.500 1.600-6.300-5-4.200 6.400-.500z"/>',

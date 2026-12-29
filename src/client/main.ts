@@ -3,13 +3,33 @@ import '@fontsource/gowun-batang/latin-700.css';
 import './style.css';
 import { DEFAULT_DIFFICULTY, FINAL_DOOR, type Difficulty } from '../shared/config';
 import type { Dir, EventKind, GameView, Pulse } from '../shared/protocol';
+import { isLit } from './blink';
 import { connect, currentRoom, forgetCurrent, forgetLast, lastRoom, remember, type Link, type LinkState } from './net';
 import * as screens from './screens';
+import * as sound from './sound';
+import { THEMES } from './three/room';
+import { World } from './three/world';
 
 const app = document.querySelector<HTMLElement>('#app')!;
 const toastBox = document.querySelector<HTMLElement>('#toast')!;
 
-const local: screens.LocalState = { difficulty: DEFAULT_DIFFICULTY, pin: null, hand: 'hour' };
+const veil = document.querySelector<HTMLElement>('#veil')!;
+
+/** 3D를 켤 수 없는 기기에서는 평면 그림으로 바꾼다. 주소 끝에 ?flat을 붙여도 된다. */
+function openWorld(): World | null {
+  if (!new URLSearchParams(location.search).has('flat')) {
+    try {
+      return new World(document.querySelector<HTMLCanvasElement>('#world')!);
+    } catch (error) {
+      console.warn('3D를 켤 수 없어 평면 화면을 씁니다.', error);
+    }
+  }
+  document.documentElement.classList.add('flat');
+  return null;
+}
+const world = openWorld();
+
+const local: screens.LocalState = { difficulty: DEFAULT_DIFFICULTY, pin: null, hand: 'hour', flat: !world, muted: sound.isMuted() };
 let link: Link | null = null;
 let linkState: LinkState = 'connecting';
 let view: GameView | null = null;
@@ -38,6 +58,7 @@ function toast(text: string, bad = false): void {
 function render(): void {
   if (!link) {
     app.innerHTML = screens.home(local, lastRoom(), notice);
+    world?.sync(null, null, app);
     return;
   }
   const leave = '<button data-act="leave">처음으로</button>';
@@ -52,7 +73,22 @@ function render(): void {
     app.innerHTML = lost + screens.game(view, local);
     app.classList.toggle('is-offline', linkState === 'lost');
   }
+  world?.sync(waiting || linkState === 'replaced' ? null : view, local.pin, app);
   tick();
+}
+
+/** 구역이나 단계가 바뀔 때 장면을 가렸다가 연다. */
+function curtain(next: GameView): void {
+  const titles: Partial<Record<GameView['phase'], [string, string]>> = {
+    explore: [`${next.section + 1}번째 구역`, THEMES[next.section].name],
+    door: ['잠긴 문', next.section === 0 ? '태엽 자물쇠' : '등대 신호'],
+  };
+  const [small, big] = titles[next.phase] ?? ['', ''];
+  veil.querySelector('b')!.textContent = small;
+  veil.querySelector('span')!.textContent = big;
+  veil.className = '';
+  void veil.offsetWidth;
+  veil.className = big ? 'open titled' : 'open';
 }
 
 function onView(next: GameView): void {
@@ -62,16 +98,29 @@ function onView(next: GameView): void {
     local.pin = null;
     local.hand = 'hour';
     window.scrollTo(0, 0);
+    if (before) curtain(next);
+    if (before && next.phase === 'won') sound.play.win();
+    if (before && next.phase === 'lost') sound.play.lose();
   }
+  let heard: EventKind | null = null;
   if (before && next.event && next.event.id !== (before.round === next.round ? before.event?.id : undefined)) {
     const { kind } = next.event;
+    heard = kind;
     const bad = kind !== 'door' && kind !== 'halfDone';
     toast(TOASTS[kind], bad);
     if (bad) navigator.vibrate?.(kind === 'wrong' || kind === 'finalWrong' ? 80 : [120, 60, 180]);
   }
+  if (before?.phase === 'explore' && next.gap !== before.gap && next.role === 'mover' && !heard) sound.play.step();
+  // 오르골은 이동 담당의 폰에서만 울려, 마주 앉은 두 폰이 겹쳐 울리지 않는다.
+  const walking = next.phase === 'explore' || next.phase === 'door';
+  sound.music(next.role === 'mover' && walking ? Math.max(0, 1 - next.gap / 12) : null);
   view = next;
   if (next.timer) deadline = performance.now() + next.timer.remainingMs;
   render();
+  if (heard) {
+    world?.effect(heard);
+    ({ trap: sound.play.trap, caught: sound.play.caught, wrong: sound.play.wrong, finalWrong: sound.play.wrong, timeout: sound.play.lose, door: sound.play.door, halfDone: sound.play.half })[heard]();
+  }
 }
 
 function enter(code: string): void {
@@ -114,6 +163,7 @@ function goHome(text = ''): void {
   waiting = false;
   notice = text;
   forgetCurrent();
+  sound.music(null);
   render();
 }
 
@@ -143,8 +193,28 @@ document.addEventListener('visibilitychange', () => {
   if (!document.hidden && link) void keepAwake();
 });
 
+function move(dir: Dir): void {
+  if (view?.phase !== 'explore' || !view.rooms?.find((r) => !r.dx && !r.dy)?.exits.includes(dir)) return;
+  world?.expect(dir);
+  link?.send({ t: 'move', dir });
+}
+
+function pin(cell: number): void {
+  local.pin = local.pin === cell ? null : cell;
+  render();
+}
+if (world) {
+  world.onMove = move;
+  world.onCell = (cell) => {
+    if (view?.map && !view.map.live) pin(cell);
+  };
+}
+
 function perform(el: HTMLElement): void {
   const { act, value, dir, index, code } = el.dataset;
+  if (act === 'set') sound.play.gear();
+  else if (act === 'bell') sound.play.bell(Number(value));
+  else if (act !== 'move') sound.play.tap();
   switch (act) {
     case 'difficulty':
       local.difficulty = value as Difficulty;
@@ -156,9 +226,12 @@ function perform(el: HTMLElement): void {
     case 'leave':
       if (view && ['explore', 'door', 'ready', 'final'].includes(view.phase) && !confirm('방에서 나갈까요? 처음 화면에서 다시 돌아올 수 있습니다.')) return;
       return goHome();
-    case 'pin':
-      local.pin = local.pin === Number(el.dataset.cell) ? null : Number(el.dataset.cell);
+    case 'mute':
+      sound.toggleMute();
+      local.muted = sound.isMuted();
       return render();
+    case 'pin':
+      return pin(Number(el.dataset.cell));
     case 'pick':
       local.hand = value as 'hour' | 'minute';
       return render();
@@ -167,7 +240,7 @@ function perform(el: HTMLElement): void {
     case 'clock':
       return link?.send({ t: act });
     case 'move':
-      return link?.send({ t: 'move', dir: Number(dir) as Dir });
+      return move(Number(dir) as Dir);
     case 'set':
       return link?.send({ t: 'set', index: Number(index), value: Number(value) });
     case 'hand':
@@ -182,8 +255,11 @@ function perform(el: HTMLElement): void {
 
 app.addEventListener('click', (event) => {
   const el = (event.target as Element).closest<HTMLElement>('[data-act]');
-  if (el && !(el as HTMLButtonElement).disabled) perform(el);
+  if (el) {
+    if (!(el as HTMLButtonElement).disabled) perform(el);
+  } else if ((event.target as Element).closest('.viewport')) world?.tap(event.clientX, event.clientY);
 });
+document.addEventListener('pointerdown', () => sound.wake());
 app.addEventListener('submit', (event) => {
   event.preventDefault();
   enter(String(new FormData(event.target as HTMLFormElement).get('code')));
@@ -199,30 +275,19 @@ document.addEventListener('keydown', (event) => {
   button.click();
 });
 
-const LENGTH: Record<Pulse, number> = { S: 220, L: 850 };
-const BREAK = 380;
-const REST = 1700;
-function isLit(pattern: Pulse[], now: number): boolean {
-  const total = pattern.reduce((sum, p) => sum + LENGTH[p] + BREAK, REST);
-  let t = now % total;
-  for (const p of pattern) {
-    if (t < LENGTH[p]) return true;
-    t -= LENGTH[p] + BREAK;
-    if (t < 0) return false;
-  }
-  return false;
-}
-
+let lastSecond = 0;
 /** 타이머와 등불은 화면을 다시 그려도 끊기지 않도록 시각만 보고 정한다. */
 function tick(): void {
   const now = performance.now();
-  for (const el of app.querySelectorAll<HTMLElement>('.lamp-box')) {
-    el.classList.toggle('lit', isLit([...el.dataset.pattern!] as Pulse[], now));
+  for (const el of app.querySelectorAll<HTMLElement>('.flat .lamp-box')) {
+    el.classList.toggle('lit', isLit([...el.dataset.signal!] as Pulse[], now));
   }
   const label = app.querySelector('#timer');
   if (!label || !view?.timer) return;
   const ms = view.timer.paused ? view.timer.remainingMs : Math.max(0, deadline - now);
   const seconds = Math.ceil(ms / 1000);
+  if (seconds !== lastSecond && !view.timer.paused) sound.play.tick(seconds <= 15);
+  lastSecond = seconds;
   label.textContent = String(seconds);
   label.parentElement!.classList.toggle('low', seconds <= 15);
   const total = (FINAL_DOOR.seconds + view.bonusSeconds) * 1000;

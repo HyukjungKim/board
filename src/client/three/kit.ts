@@ -12,10 +12,10 @@ interface Placement {
 
 /** 모든 모형이 나눠 쓰는 재질. 색은 꼭짓점에 칠하므로 재질은 몇 개면 충분하다. */
 export const FINISHES: Record<Finish, THREE.Material> = {
-  matte: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.72, metalness: 0 }),
+  matte: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6, metalness: 0 }),
   metal: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.3, metalness: 0.85, envMapIntensity: 1.5 }),
   glow: new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false }),
-  glass: new THREE.MeshPhysicalMaterial({ vertexColors: true, roughness: 0.08, transparent: true, opacity: 0.38, metalness: 0, depthWrite: false }),
+  glass: new THREE.MeshPhysicalMaterial({ vertexColors: true, roughness: 0.08, transparent: true, opacity: 0.24, metalness: 0, depthWrite: false }),
 };
 
 const matrix = new THREE.Matrix4();
@@ -24,6 +24,9 @@ const quaternion = new THREE.Quaternion();
 
 /** 기본 도형을 모아 재질별로 하나의 메시로 합친다. 모형이 복잡해도 그리는 횟수는 늘지 않는다. */
 export class Kit {
+  /** low: 지도처럼 작게 많이 그릴 때 쓰는 가벼운 모형 */
+  constructor(private detail: 'high' | 'low' = 'high') {}
+
   private parts = new Map<Finish, THREE.BufferGeometry[]>();
   private frames: THREE.Matrix4[] = [new THREE.Matrix4()];
 
@@ -53,16 +56,16 @@ export class Kit {
 
   box(size: V3, color: THREE.ColorRepresentation, at: V3 = [0, 0, 0], opts: Placement & { r?: number; finish?: Finish } = {}): this {
     const r = Math.min(opts.r ?? 0.03, Math.min(...size) / 2.05);
-    return this.add(new RoundedBoxGeometry(...size, 2, r), color, { ...opts, at }, opts.finish);
+    return this.add(this.detail === 'low' ? new THREE.BoxGeometry(...size) : new RoundedBoxGeometry(...size, 1, r), color, { ...opts, at }, opts.finish);
   }
   tube(top: number, bottom: number, height: number, color: THREE.ColorRepresentation, at: V3 = [0, 0, 0], opts: Placement & { sides?: number; finish?: Finish } = {}): this {
     return this.add(new THREE.CylinderGeometry(top, bottom, height, opts.sides ?? 18), color, { ...opts, at }, opts.finish);
   }
   ball(radius: number, color: THREE.ColorRepresentation, at: V3 = [0, 0, 0], opts: Placement & { finish?: Finish } = {}): this {
-    return this.add(new THREE.SphereGeometry(radius, 18, 12), color, { ...opts, at }, opts.finish);
+    return this.add(new THREE.SphereGeometry(radius, ...(this.detail === 'low' ? [8, 6] : radius < 0.06 ? [10, 8] : [18, 12])), color, { ...opts, at }, opts.finish);
   }
   ring(radius: number, thickness: number, color: THREE.ColorRepresentation, at: V3 = [0, 0, 0], opts: Placement & { arc?: number; finish?: Finish } = {}): this {
-    return this.add(new THREE.TorusGeometry(radius, thickness, 8, 28, opts.arc ?? Math.PI * 2), color, { ...opts, at }, opts.finish);
+    return this.add(new THREE.TorusGeometry(radius, thickness, 8, radius > 0.25 ? 64 : 24, opts.arc ?? Math.PI * 2), color, { ...opts, at }, opts.finish);
   }
   /** 옆모습 [반지름, 높이]를 한 바퀴 돌려 만든다. */
   lathe(profile: [number, number][], color: THREE.ColorRepresentation, at: V3 = [0, 0, 0], opts: Placement & { sides?: number; finish?: Finish } = {}): this {
@@ -149,11 +152,11 @@ export function dispose(root: THREE.Object3D): void {
   const shared = new Set<THREE.Material>(Object.values(FINISHES));
   root.traverse((o) => {
     const mesh = o as THREE.Mesh;
-    if (!(o instanceof THREE.Sprite)) mesh.geometry?.dispose();
+    if (!(o instanceof THREE.Sprite) && !mesh.geometry?.userData.shared) mesh.geometry?.dispose();
     for (const m of [mesh.material ?? []].flat()) {
-      if (shared.has(m)) continue;
+      if (shared.has(m) || m.userData.shared) continue;
       const map = (m as THREE.MeshStandardMaterial).map;
-      if (map && map !== haloTexture && !map.userData.shared) map.dispose();
+      if (map && map !== haloTexture) map.dispose();
       m.dispose();
     }
   });
