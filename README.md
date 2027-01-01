@@ -104,6 +104,25 @@ npm run test:e2e
 | `src/client/style.css`, `wide.css` | 폰 화면과, 넓은 화면에 덧입히는 배치 |
 | `src/client/three/` | 3D 모형과 장면 |
 | `src/client/furniture/` | 모형을 찍은 가구 그림 |
+| `src/client/sounds/` | 위키미디어 공용에서 가져온 효과음 |
 | `src/client/screens.ts`, `flood-screens.ts` | 1장과 2장의 버튼과 글이 있는 화면 |
 
-그림, 모형, 소리는 모두 코드로 새로 만들었습니다. 글꼴은 고운바탕(SIL Open Font License)입니다.
+그림과 모형, 오르골 선율은 모두 코드로 새로 만들었습니다. 글꼴은 고운바탕(SIL Open Font License)입니다.
+
+효과음은 [위키미디어 공용](https://commons.wikimedia.org)의 녹음을 잘라 썼습니다. 모두 퍼블릭 도메인이거나 CC0입니다.
+
+| 쓰인 곳 | 원본 | 만든 이 | 이용 조건 |
+| --- | --- | --- | --- |
+| 종, 자정의 종소리 | [Bienenkorbglocke.1133.Hz.ogg](https://commons.wikimedia.org/wiki/File:Bienenkorbglocke.1133.Hz.ogg) | Membeth | CC0 |
+| 시계 똑딱 | [Clock ticking.ogg](https://commons.wikimedia.org/wiki/File:Clock_ticking.ogg) | natalie | 퍼블릭 도메인 |
+| 톱니 | [Winding a music box.ogg](https://commons.wikimedia.org/wiki/File:Winding_a_music_box.ogg) | ezwa | 퍼블릭 도메인 |
+| 종이 | [Turning a page.ogg](https://commons.wikimedia.org/wiki/File:Turning_a_page.ogg) | planish | 퍼블릭 도메인 |
+| 함정, 쇠창살 | [Metal box springs open.ogg](https://commons.wikimedia.org/wiki/File:Metal_box_springs_open.ogg) | stephan | 퍼블릭 도메인 |
+| 자물쇠 | [Rusty metal door clasp.ogg](https://commons.wikimedia.org/wiki/File:Rusty_metal_door_clasp.ogg) | stephan | 퍼블릭 도메인 |
+| 틀렸을 때 | [Door handle creaking.ogg](https://commons.wikimedia.org/wiki/File:Door_handle_creaking.ogg) | stephan | 퍼블릭 도메인 |
+| 문 | [Squeaky door.ogg](https://commons.wikimedia.org/wiki/File:Squeaky_door.ogg) | leonmire | 퍼블릭 도메인 |
+| 밸브 | [Squeaky door hinge.ogg](https://commons.wikimedia.org/wiki/File:Squeaky_door_hinge.ogg) | MKFI | 퍼블릭 도메인 |
+| 물살 | [Bathtub water splashes.ogg](https://commons.wikimedia.org/wiki/File:Bathtub_water_splashes.ogg) | gradha | 퍼블릭 도메인 |
+| 온실의 물 | [Kitchen sink draining water.ogg](https://commons.wikimedia.org/wiki/File:Kitchen_sink_draining_water.ogg) | stephan | 퍼블릭 도메인 |
+| 발소리 | [Dull thud.ogg](https://commons.wikimedia.org/wiki/File:Dull_thud.ogg) | gregoryweir | 퍼블릭 도메인 |
+

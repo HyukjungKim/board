@@ -142,7 +142,7 @@ function curtain(next: GameView): void {
 function setMusic(): void {
   // 오르골은 이동 담당의 폰에서만 울려, 마주 앉은 두 폰이 겹쳐 울리지 않는다.
   const walking = view?.phase === 'explore' || view?.phase === 'door';
-  sound.music(view && walking && (view.role === 'mover' || local.solo) ? Math.max(0, 1 - view.gap / 12) : null);
+  sound.music(view && walking && (view.role === 'mover' || local.solo) ? Math.max(0, 1 - view.gap / 12) : null, view?.chapter === 2);
 }
 
 const sameButTime = (a: GameView, b: GameView) => {
@@ -195,7 +195,7 @@ function onView(from: Desk, next: GameView): void {
   render();
   if (heard) {
     world?.effect(heard === 'swept' && !next.event!.mine ? 'valve' : heard);
-    ({ trap: sound.play.trap, caught: sound.play.caught, wrong: sound.play.wrong, finalWrong: sound.play.wrong, timeout: sound.play.lose, door: sound.play.door, halfDone: sound.play.half, swept: sound.play.swept, valve: sound.play.valve, scrap: sound.play.paper, unlock: sound.play.valve, wrongKey: sound.play.wrong, noLock: sound.play.tap })[heard]();
+    ({ trap: sound.play.trap, caught: sound.play.caught, wrong: sound.play.wrong, finalWrong: sound.play.wrong, timeout: sound.play.lose, door: sound.play.door, halfDone: sound.play.half, swept: sound.play.swept, valve: sound.play.valve, scrap: sound.play.paper, unlock: sound.play.unlock, wrongKey: sound.play.wrong, noLock: sound.play.tap })[heard]();
   }
 }
 
